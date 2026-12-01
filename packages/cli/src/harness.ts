@@ -4,7 +4,8 @@
 // limits and timeouts (@pivi/sdk/limits) and remembers what the app published,
 // so a person, a test or an AI agent can drive it.
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { DashboardContribution } from '@pivi/sdk/dashboard';
@@ -39,7 +40,7 @@ import {
 import { methodSpec, supportsMethod, type MethodSpec } from '@pivi/sdk/schema';
 import { countUiNodes, type AppScreen, type UiNode } from '@pivi/sdk/ui';
 import { bundleTo } from './bundle';
-import { BUNDLE_DIR, DEV_DIR, devVolume } from './paths';
+import { DEV_DIR, devVolume, RUN_DIR } from './paths';
 import { readManifest } from './project';
 import { startProxy, type Proxy } from './proxy';
 
@@ -93,6 +94,9 @@ export class Harness {
 	private activated = false;
 	private ready?: () => void;
 	private readonly dir: string;
+	// Its own, since tsdown empties the directory it bundles into, and a second
+	// harness on the same project (the tests run several) would lose its bundle.
+	private readonly bundleDir: string;
 	private readonly emit: (line: string) => void;
 	private readonly screenBytes = new Map<string, number>();
 	private lastOpenOnPhone = -Infinity;
@@ -100,6 +104,7 @@ export class Harness {
 
 	constructor(private readonly options: HarnessOptions) {
 		this.dir = resolve(options.dir);
+		this.bundleDir = join(this.dir, RUN_DIR, randomUUID());
 		const result = readManifest(this.dir);
 		if (!result.ok) throw new Error(`manifest.json is invalid:\n  ${result.errors.join('\n  ')}`);
 		this.manifest = result.manifest;
@@ -141,7 +146,7 @@ export class Harness {
 
 	/** The process to start: the app bundled with tsdown, exactly as the image gets it, on node. */
 	private async command(): Promise<string[]> {
-		const bundle = await bundleTo(this.dir, join(this.dir, BUNDLE_DIR), {
+		const bundle = await bundleTo(this.dir, this.bundleDir, {
 			entry: this.options.entry,
 			conditions: this.options.conditions
 		});
@@ -447,6 +452,7 @@ export class Harness {
 		await this.stop();
 		await this.proxy?.close();
 		this.proxy = undefined;
+		rmSync(this.bundleDir, { recursive: true, force: true });
 	}
 
 	/** Forgets what the app published, for a restart. */
