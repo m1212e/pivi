@@ -30,6 +30,9 @@
 	import { lowPower, suggestLowPower } from '#lib/state/lowPower.svelte';
 	import { softwareRenderer } from '#lib/gpu';
 	import { graphics } from '#lib/state/graphics.svelte';
+	import { sleep } from '#lib/state/sleep.svelte';
+	import { installErrorCapture } from '#lib/diagnostics/report';
+	import SleepScreen from '#lib/components/SleepScreen.svelte';
 	import * as m from '#lib/paraglide/messages';
 	import { applyTvScale, clearTvScale } from '#lib/tvScale';
 	import { warmPlaybackSession } from '#lib/playback/warmup';
@@ -71,6 +74,7 @@
 	// a shell on the device, so it's said on screen.
 	onMount(() => {
 		if (isRemotePage) return;
+		installErrorCapture();
 		const renderer = softwareRenderer();
 		if (!renderer) return;
 		graphics.software = renderer;
@@ -141,7 +145,7 @@
 	// with the toggle in the home screen's top bar.
 	const isHomePage = $derived(page.url.pathname === ROUTES.home);
 	$effect(() => {
-		if (!isHomePage || !ambientMusic.enabled) return;
+		if (!isHomePage || !ambientMusic.enabled || sleep.active) return;
 		startAmbient();
 		return stopAmbient;
 	});
@@ -226,7 +230,7 @@
 	     (see layout.css for the rest of its sizing, overridden there since
 	     the library has no props for those). -->
 	<Toaster theme="dark" position="top-right" richColors offset="1.5rem" mobileOffset="1rem" />
-	{#if !launchingPlayer}
+	{#if !launchingPlayer && !sleep.active}
 		<NavigationSpinner />
 	{/if}
 	<OnScreenKeyboard />
@@ -234,9 +238,15 @@
 {/if}
 <!-- The player reads its session from the URL once, so a change of session
      (the next video of a playlist) has to mount it fresh. -->
-{#key isPlayPath(page.url.pathname) ? page.url.pathname : ''}
-	{@render children()}
-{/key}
+<!-- Asleep, the page is unmounted rather than covered, so it stops drawing,
+     polling and playing entirely. -->
+{#if sleep.active && !isRemotePage}
+	<SleepScreen />
+{:else}
+	{#key isPlayPath(page.url.pathname) ? page.url.pathname : ''}
+		{@render children()}
+	{/key}
+{/if}
 {#if launchingPlayer}
 	<div
 		class="fixed inset-0 z-40 flex items-center justify-center bg-black"

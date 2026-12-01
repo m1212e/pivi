@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { fade } from 'svelte/transition';
+	import { Power } from '@lucide/svelte';
 	import * as m from '#lib/paraglide/messages';
 
 	let {
@@ -7,13 +8,15 @@
 		canGoHome,
 		connected,
 		onBack,
-		onHome
+		onHome,
+		onMenu
 	}: {
 		canGoBack: boolean;
 		canGoHome: boolean;
 		connected: boolean;
 		onBack: () => void;
 		onHome: () => void;
+		onMenu: () => void;
 	} = $props();
 </script>
 
@@ -53,8 +56,18 @@
 			</svg>
 		</button>
 	{/if}
-	<span class="flex items-center gap-2 justify-self-end text-xs text-white/50">
-		<span class="size-2 rounded-full {connected ? 'bg-emerald-400' : 'bg-white/30'}"></span>
-		{connected ? m.connected() : m.connecting()}
-	</span>
+	<div class="col-start-3 flex items-center gap-3 justify-self-end">
+		<span class="flex items-center gap-2 text-xs text-white/50">
+			<span class="size-2 rounded-full {connected ? 'bg-emerald-400' : 'bg-white/30'}"></span>
+			{connected ? m.connected() : m.connecting()}
+		</span>
+		<button
+			type="button"
+			onclick={onMenu}
+			aria-label={m.remote_menu()}
+			class="rounded-full bg-white/12 p-2.5 text-white/80 shadow-lg ring-1 shadow-black/20 ring-white/25 backdrop-blur-2xl backdrop-saturate-150 transition hover:bg-white/20 focus:outline-none"
+		>
+			<Power class="size-5" />
+		</button>
+	</div>
 </header>

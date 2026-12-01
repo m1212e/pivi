@@ -34,6 +34,12 @@ import {
 	playerSubtitleParamsSchema,
 	playerVolumeNotification,
 	playerVolumeParamsSchema,
+	powerNotification,
+	powerParamsSchema,
+	reportNotification,
+	reportParamsSchema,
+	requestReportNotification,
+	requestReportParamsSchema,
 	requestStateNotification,
 	selectAppNotification,
 	selectAppParamsSchema,
@@ -57,6 +63,9 @@ import { connectRemoteSession, type RemoteSession } from './session';
 /** The TV's last pushed screen state, also typed into the remote page's tab components. */
 export type TvState = z.infer<typeof stateParamsSchema>;
 type PlayerAction = z.infer<typeof playerActionParamsSchema>['action'];
+type PowerAction = z.infer<typeof powerParamsSchema>['action'];
+/** A problem report the phone asked the TV for, `text` once it arrived. */
+export type ReportRequest = { status: 'collecting' } | { status: 'ready'; text: string };
 type RemotePhase = 'connecting' | 'awaiting-approval' | 'not-paired' | 'error' | 'ready';
 
 // Shown until the TV's first push arrives, so the UI renders without null checks.
@@ -71,6 +80,7 @@ const INITIAL_TV_STATE: TvState = {
 	canGoHome: false,
 	profiles: [],
 	apps: [],
+	sleeping: false,
 	hasPlayer: false,
 	playing: false,
 	position: 0,
@@ -127,6 +137,7 @@ export function createRemoteController() {
 	let phoneKeyboard = $state(true);
 	// A link an app sent, waiting for the user to see where it goes and tap it.
 	let pendingLink = $state<string | null>(null);
+	let report = $state<ReportRequest | null>(null);
 
 	let session: RemoteSession | undefined;
 	let connection: MessageConnection | undefined;
@@ -196,6 +207,10 @@ export function createRemoteController() {
 			openUrlParamsSchema,
 			({ url }) => (pendingLink = url)
 		);
+		// Every paired phone gets the answer, only the one that asked shows it.
+		onNotification(conn, reportNotification, reportParamsSchema, ({ text }) => {
+			if (report) report = { status: 'ready', text };
+		});
 		conn.listen();
 
 		// The phone is the side that has to come back after a drop (Wi-Fi
@@ -287,6 +302,21 @@ export function createRemoteController() {
 		},
 		dismissLink() {
 			pendingLink = null;
+		},
+
+		power: (action: PowerAction) =>
+			send(powerNotification, powerParamsSchema, { action }, BUZZ.strong),
+
+		/** The report the phone asked for, null while none was asked for or it was closed. */
+		get report() {
+			return report;
+		},
+		requestReport(description: string) {
+			report = { status: 'collecting' };
+			send(requestReportNotification, requestReportParamsSchema, { description }, BUZZ.normal);
+		},
+		closeReport() {
+			report = null;
 		},
 
 		trackpad: {

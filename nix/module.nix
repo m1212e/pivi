@@ -22,6 +22,11 @@ let
   hotspotAddress = "10.42.0.1";
   captivePortal = cfg.wifi.provisioning && cfg.wifi.interface != null;
 
+  # The display mode picked in the app settings (src/api/display.ts). Outside
+  # the state dir, which the kiosk user can't read.
+  displayDir = "/var/lib/pivi-display";
+  displayModeFile = "${displayDir}/mode";
+
   # A cursor theme whose every cursor is a single transparent pixel. cage draws
   # its own cursor wherever there's a pointer device (a plugged-in mouse, or a
   # TV's HDMI-CEC/USB receiver that presents itself as one), and the page's
@@ -429,18 +434,33 @@ in
     networking.networkmanager.enable = lib.mkIf cfg.wifi.provisioning true;
 
     security.polkit.extraConfig = lib.mkMerge [
-      # The app settings' power off (src/api/power.ts). The multiple sessions
-      # variant is the one asked, since the kiosk's session is always open.
+      # Power off and restart from the app settings and the phone
+      # (src/api/power.ts). The multiple sessions variants are the ones asked,
+      # since the kiosk's session is always open.
       ''
         polkit.addRule(function(action, subject) {
           if (subject.user === "pivi" &&
               (action.id === "org.freedesktop.login1.power-off" ||
-               action.id === "org.freedesktop.login1.power-off-multiple-sessions")) {
+               action.id === "org.freedesktop.login1.power-off-multiple-sessions" ||
+               action.id === "org.freedesktop.login1.reboot" ||
+               action.id === "org.freedesktop.login1.reboot-multiple-sessions")) {
             return polkit.Result.YES;
           }
           return undefined;
         });
       ''
+      # Applying a new display mode (src/api/display.ts) restarts the kiosk.
+      (lib.mkIf cfg.kiosk.enable ''
+        polkit.addRule(function(action, subject) {
+          if (subject.user === "pivi" &&
+              action.id === "org.freedesktop.systemd1.manage-units" &&
+              action.lookup("unit") === "cage-tty1.service" &&
+              action.lookup("verb") === "restart") {
+            return polkit.Result.YES;
+          }
+          return undefined;
+        });
+      '')
       # The service runs unprivileged, so NetworkManager would refuse it by
       # default. These are the three actions provisioning actually performs —
       # scanning, saving a connection profile, and bringing one up or down — and
@@ -494,8 +514,8 @@ in
         PIVI_REMOTE_PORT = toString cfg.remote.port;
         PIVI_CONFIG = toString configFile;
       }
-      # The power off in the app settings and the TV off button on the home
-      # screen (src/api/power.ts). CEC needs the video group, see below.
+      # Power off, restart and sleep mode's TV standby (src/api/power.ts). CEC
+      # needs the video group, see below.
       // {
         PIVI_SYSTEMCTL = "${config.systemd.package}/bin/systemctl";
         PIVI_CEC_CTL = "${pkgs.v4l-utils}/bin/cec-ctl";
@@ -505,6 +525,8 @@ in
         PIVI_JOURNALCTL = "${config.systemd.package}/bin/journalctl";
         PIVI_EGLINFO = "${pkgs.mesa-demos}/bin/eglinfo";
         PIVI_KIOSK_USER = cfg.kiosk.user;
+        PIVI_KIOSK_UNIT = "cage-tty1.service";
+        PIVI_DISPLAY_MODE_FILE = displayModeFile;
       }
       // lib.optionalAttrs cfg.wifi.provisioning {
         # Pinned rather than found on PATH: the unit's PATH is minimal, and a
@@ -555,7 +577,7 @@ in
         ProtectKernelModules = true;
         ProtectControlGroups = true;
         RestrictSUIDSGID = true;
-        ReadWritePaths = [ cfg.stateDir ];
+        ReadWritePaths = [ cfg.stateDir ] ++ lib.optional cfg.kiosk.enable displayDir;
       };
     };
 
@@ -609,9 +631,27 @@ in
           # Chromium needs OpenGL ES 3.0 since 152 and these GPUs only do 2.0,
           # with no Vulkan to fall back to. Left to try, the GPU process fails
           # and restarts forever, eating the CPU software rendering needs.
-          case "$(${pkgs.coreutils}/bin/tr -d '\0' < /proc/device-tree/model 2>/dev/null)" in
+          model="$(${pkgs.coreutils}/bin/tr -d '\0' < /proc/device-tree/model 2>/dev/null)"
+          case "$model" in
             "Raspberry Pi 3"* | "Raspberry Pi Zero 2"*) board_flags+=(--disable-gpu) ;;
           esac
+          # cage takes the TV's preferred mode, 4K on most new TVs, which is
+          # four times the pixels of the 1080p the shell is laid out for. Up to
+          # the Pi 4 the GPU can't fill that smoothly, so "auto" means 1080p
+          # there and the TV's own mode on the Pi 5 and PCs. Picked in the app
+          # settings, a TV that doesn't offer the mode keeps its own.
+          mode="$(${pkgs.coreutils}/bin/cat ${displayModeFile} 2>/dev/null || true)"
+          if [ -z "$mode" ] || [ "$mode" = auto ]; then
+            case "$model" in
+              "Raspberry Pi 3"* | "Raspberry Pi Zero 2"* | "Raspberry Pi 4"* | "Raspberry Pi 400"* | "Raspberry Pi Compute Module 4"*) mode=1920x1080 ;;
+              *) mode=native ;;
+            esac
+          fi
+          if [[ "$mode" =~ ^[0-9]+x[0-9]+$ ]]; then
+            for output in $(${pkgs.wlr-randr}/bin/wlr-randr | ${pkgs.gawk}/bin/awk '/^[^ ]/ { print $1 }'); do
+              ${pkgs.wlr-randr}/bin/wlr-randr --output "$output" --mode "$mode" || true
+            done
+          fi
           exec ${lib.getExe kioskChromium} ${lib.escapeShellArgs flags} "''${board_flags[@]}" file://${kioskSplash}
         '';
     };
@@ -774,7 +814,11 @@ in
     # disagree with a customised stateDir, so create it here instead.
     systemd.tmpfiles.rules = [
       "d ${cfg.stateDir} 0750 pivi pivi - -"
-    ] ++ lib.optional cfg.kiosk.enable "d /var/lib/pivi-kiosk 0700 ${cfg.kiosk.user} ${cfg.kiosk.user} - -";
+    ]
+    ++ lib.optionals cfg.kiosk.enable [
+      "d /var/lib/pivi-kiosk 0700 ${cfg.kiosk.user} ${cfg.kiosk.user} - -"
+      "d ${displayDir} 0755 pivi pivi - -"
+    ];
 
     users.users.${cfg.kiosk.user} = lib.mkIf cfg.kiosk.enable {
       isNormalUser = true;

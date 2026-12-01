@@ -2,6 +2,7 @@
 	import { browser } from '$app/env';
 	import PinPad from '#lib/components/PinPad.svelte';
 	import * as m from '#lib/paraglide/messages';
+	import { Sun } from '@lucide/svelte';
 	import { createKeyboardInset } from '#lib/remote/keyboardInset.svelte';
 	import { createRemoteController } from '#lib/remote/remoteController.svelte';
 	import { createRemoteTabState } from '#lib/remote/remoteTabState.svelte';
@@ -10,6 +11,8 @@
 	import KeyboardTab from './KeyboardTab.svelte';
 	import LinkPrompt from './LinkPrompt.svelte';
 	import PlayerTab from './PlayerTab.svelte';
+	import PowerMenu from './PowerMenu.svelte';
+	import ReportSheet from './ReportSheet.svelte';
 	import ProfilesTab from './ProfilesTab.svelte';
 	import RemoteHeader from './RemoteHeader.svelte';
 	import StatusScreen from './StatusScreen.svelte';
@@ -26,6 +29,8 @@
 	$effect(() => remote.setPhoneKeyboard(tabs.phoneKeyboard));
 
 	let pin = $state('');
+	let menuOpen = $state(false);
+	let reportOpen = $state(false);
 </script>
 
 <svelte:head>
@@ -48,6 +53,7 @@
 			connected={remote.connected}
 			onBack={remote.back}
 			onHome={remote.home}
+			onMenu={() => (menuOpen = true)}
 		/>
 
 		<main
@@ -56,7 +62,16 @@
 				? keyboardInset.value / 2
 				: 0}px)"
 		>
-			{#if tabs.displayed === 'trackpad'}
+			{#if remote.tv.sleeping}
+				<button
+					type="button"
+					onclick={() => remote.power('wake')}
+					class="flex size-48 flex-col items-center justify-center gap-3 rounded-full bg-white/12 text-lg font-medium text-white shadow-lg ring-1 shadow-black/20 ring-white/25 backdrop-blur-2xl transition hover:bg-white/20 focus:outline-none"
+				>
+					<Sun class="size-12" />
+					{m.wake()}
+				</button>
+			{:else if tabs.displayed === 'trackpad'}
 				<AppShortcuts apps={remote.tv.apps} onSelect={remote.selectApp} />
 				<TrackpadTab actions={remote.trackpad} />
 			{:else if tabs.displayed === 'pin'}
@@ -78,11 +93,33 @@
 			{/if}
 		</main>
 
-		{#if tabs.required !== 'trackpad'}
+		{#if tabs.required !== 'trackpad' && !remote.tv.sleeping}
 			<TrackpadToggle
 				target={tabs.toggleTarget}
 				keyboardInset={keyboardInset.value}
 				onToggle={tabs.toggleTrackpad}
+			/>
+		{/if}
+
+		{#if menuOpen}
+			<PowerMenu
+				sleeping={remote.tv.sleeping}
+				onSleep={() => remote.power('sleep')}
+				onWake={() => remote.power('wake')}
+				onRestart={() => remote.power('restart')}
+				onReport={() => (reportOpen = true)}
+				onClose={() => (menuOpen = false)}
+			/>
+		{/if}
+
+		{#if reportOpen}
+			<ReportSheet
+				report={remote.report}
+				onCollect={remote.requestReport}
+				onClose={() => {
+					reportOpen = false;
+					remote.closeReport();
+				}}
 			/>
 		{/if}
 

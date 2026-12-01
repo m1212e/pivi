@@ -43,6 +43,13 @@
 		playerSeekParamsSchema,
 		playerVolumeNotification,
 		playerVolumeParamsSchema,
+		powerNotification,
+		powerParamsSchema,
+		MAX_REPORT_LENGTH,
+		reportNotification,
+		reportParamsSchema,
+		requestReportNotification,
+		requestReportParamsSchema,
 		remoteConnectedNotification,
 		remoteDeviceParamsSchema,
 		remoteDisconnectedNotification,
@@ -62,6 +69,10 @@
 		textParamsSchema
 	} from '#lib/remote/remoteProtocol';
 	import { onNotification, sendNotification } from '#lib/rpc';
+	import { client } from '#lib/api/rumbleClient/client';
+	import { graphQLErrorMessage } from '#lib/api/errors';
+	import { buildReport } from '#lib/diagnostics/report';
+	import { enterSleep, sleep, wake } from '#lib/state/sleep.svelte';
 	import * as m from '#lib/paraglide/messages';
 	import { playSound } from '#lib/sounds';
 	import { navigationFlagsFor } from '#lib/navigationFlags';
@@ -173,6 +184,7 @@
 			profiles: pickerProfiles(),
 			// Capped here so the phone just renders what it gets.
 			apps: dashboardApps().slice(0, 3),
+			sleeping: sleep.active,
 			...playerState()
 		});
 	}
@@ -562,6 +574,25 @@
 		connection.onNotification(enterNotification, () => submitFocusedText());
 		connection.onNotification(exitTextNotification, () => exitFocusedText());
 		connection.onNotification(requestStateNotification, () => sendState());
+		onNotification(connection, powerNotification, powerParamsSchema, ({ action }) => {
+			const failed = (fallback: string) => (err: unknown) =>
+				toast.error(graphQLErrorMessage(err, fallback));
+			if (action === 'sleep') enterSleep().catch(failed(m.tv_off_failed()));
+			else if (action === 'wake') wake().catch(failed(m.tv_on_failed()));
+			else client.mutate.rebootDevice().catch(failed(m.restart_failed()));
+		});
+		onNotification(
+			connection,
+			requestReportNotification,
+			requestReportParamsSchema,
+			async ({ description }) => {
+				const report = await buildReport(description);
+				// The device logs go last, so trimming keeps the user's words.
+				const text = report.slice(0, MAX_REPORT_LENGTH);
+				if (connection)
+					sendNotification(connection, reportNotification, reportParamsSchema, { text });
+			}
+		);
 		onNotification(
 			connection,
 			remoteConnectedNotification,

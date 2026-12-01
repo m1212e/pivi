@@ -13,6 +13,8 @@
 		variant?: 'solid' | 'soft' | 'nav';
 		size?: 'sm' | 'md' | 'lg';
 		href?: string;
+		// An `href` to another site, opened in a new tab so the page stays behind it.
+		external?: boolean;
 		// A `nav` entry for the current page.
 		selected?: boolean;
 		// Extra layout classes only (width, margin), never colors or sizes.
@@ -24,6 +26,7 @@
 		variant = 'soft',
 		size = 'sm',
 		href,
+		external = false,
 		selected = false,
 		class: extra = '',
 		children,
@@ -67,7 +70,11 @@
 	{@render children()}
 {/snippet}
 
-{#if href}
+{#if href && external}
+	<a {href} target="_blank" rel="external noopener noreferrer" class={classes}>
+		{@render content()}
+	</a>
+{:else if href}
 	<a href={resolve(href as Path)} class={classes} aria-current={selected ? 'page' : undefined}>
 		{@render content()}
 	</a>

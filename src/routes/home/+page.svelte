@@ -24,10 +24,11 @@
 	import { ambientMusic, toggleAmbientMusic } from '#lib/state/ambient.svelte';
 	import { lowPower, toggleLowPower } from '#lib/state/lowPower.svelte';
 	import { graphics } from '#lib/state/graphics.svelte';
+	import { enterSleep } from '#lib/state/sleep.svelte';
 	import {
 		Cable,
 		Feather,
-		MonitorOff,
+		Moon,
 		Music,
 		Settings,
 		Sparkles,
@@ -384,11 +385,8 @@
 		};
 	});
 
-	// Only the television goes off over HDMI-CEC, pivi itself keeps running.
-	function turnOffTv() {
-		client.mutate
-			.turnOffTv()
-			.catch((err: unknown) => toast.error(graphQLErrorMessage(err, m.tv_off_failed())));
+	function goToSleep() {
+		enterSleep().catch((err: unknown) => toast.error(graphQLErrorMessage(err, m.tv_off_failed())));
 	}
 </script>
 
@@ -478,12 +476,12 @@
 			</a>
 			<button
 				type="button"
-				onclick={turnOffTv}
-				aria-label={m.tv_off()}
-				title={m.tv_off()}
+				onclick={goToSleep}
+				aria-label={m.sleep()}
+				title={m.sleep()}
 				class="flex size-13 items-center justify-center rounded-full bg-white/12 text-white/90 shadow-lg ring-1 shadow-black/20 ring-white/25 backdrop-blur-2xl backdrop-saturate-150 focus:outline-none"
 			>
-				<MonitorOff class="size-5" />
+				<Moon class="size-5" />
 			</button>
 			<LanguagePicker />
 			{#if graphics.software}

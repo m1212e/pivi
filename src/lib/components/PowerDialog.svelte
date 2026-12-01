@@ -1,17 +1,19 @@
 <script lang="ts">
-	// Asks before the app settings' power off shuts the device down.
+	// Asks before the app settings' power off or restart takes the device down.
 	import { onMount } from 'svelte';
 	import { fade } from 'svelte/transition';
-	import { LoaderCircle, Power } from '@lucide/svelte';
+	import { LoaderCircle, Power, RotateCcw } from '@lucide/svelte';
 	import * as m from '#lib/paraglide/messages';
 	import Button from './Button.svelte';
 
 	let {
+		kind,
 		poweringOff,
 		error,
 		onConfirm,
 		onCancel
 	}: {
+		kind: 'off' | 'restart';
 		poweringOff: boolean;
 		error: string | null;
 		onConfirm: () => void;
@@ -19,6 +21,23 @@
 	} = $props();
 
 	let dialog: HTMLDivElement | undefined = $state();
+
+	const text = $derived(
+		kind === 'off'
+			? {
+					title: m.power_off_title(),
+					description: m.power_off_description(),
+					confirm: m.power_off_confirm(),
+					inProgress: m.power_off_in_progress()
+				}
+			: {
+					title: m.restart_title(),
+					description: m.restart_description(),
+					confirm: m.restart_confirm(),
+					inProgress: m.restart_in_progress()
+				}
+	);
+	const Icon = $derived(kind === 'off' ? Power : RotateCcw);
 
 	// "Cancel" has the focus: a stray press of select shouldn't turn the device off.
 	onMount(() => {
@@ -45,14 +64,14 @@
 		{#if poweringOff}
 			<LoaderCircle class="size-12 animate-spin text-rose-300" />
 			<h2 id="power-off-dialog-title" class="text-3xl font-semibold text-white">
-				{m.power_off_in_progress()}
+				{text.inProgress}
 			</h2>
 		{:else}
-			<Power class="size-12 text-rose-300" />
+			<Icon class="size-12 text-rose-300" />
 			<h2 id="power-off-dialog-title" class="text-3xl font-semibold text-white">
-				{m.power_off_title()}
+				{text.title}
 			</h2>
-			<p class="text-lg text-white/70">{m.power_off_description()}</p>
+			<p class="text-lg text-white/70">{text.description}</p>
 			{#if error}
 				<p class="rounded-2xl bg-red-500/15 px-4 py-3 text-sm text-red-200 ring-1 ring-red-400/30">
 					{error}
@@ -63,7 +82,7 @@
 					{m.power_off_cancel()}
 				</Button>
 				<Button variant="solid" size="md" onclick={onConfirm}>
-					{m.power_off_confirm()}
+					{text.confirm}
 				</Button>
 			</div>
 		{/if}

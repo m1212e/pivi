@@ -18,6 +18,7 @@ import './network';
 import './wifi';
 import './systemUpdate';
 import './power';
+import './display';
 
 // Background work stays off during build, where the db is mocked and nothing
 // should bind a port.

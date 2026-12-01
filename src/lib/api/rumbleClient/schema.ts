@@ -1382,6 +1382,43 @@ export const schema = {
 					}
 				]
 			},
+			{
+				kind: 'OBJECT',
+				name: 'DisplaySettings',
+				fields: [
+					{
+						name: 'mode',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: []
+					},
+					{
+						name: 'modes',
+						type: {
+							kind: 'NON_NULL',
+							ofType: {
+								kind: 'LIST',
+								ofType: {
+									kind: 'NON_NULL',
+									ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+								}
+							}
+						},
+						args: []
+					},
+					{
+						name: 'supported',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'Boolean', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: []
+					}
+				],
+				interfaces: []
+			},
 			{ kind: 'SCALAR', name: 'EmailAddress' },
 			{ kind: 'SCALAR', name: 'Float' },
 			{
@@ -2446,6 +2483,14 @@ export const schema = {
 						]
 					},
 					{
+						name: 'rebootDevice',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'Boolean', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: []
+					},
+					{
 						name: 'register',
 						type: {
 							kind: 'NON_NULL',
@@ -2569,6 +2614,22 @@ export const schema = {
 						]
 					},
 					{
+						name: 'setDisplayMode',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'Boolean', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: [
+							{
+								name: 'mode',
+								type: {
+									kind: 'NON_NULL',
+									ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+								}
+							}
+						]
+					},
+					{
 						name: 'setProfileLocale',
 						type: {
 							kind: 'NON_NULL',
@@ -2594,6 +2655,14 @@ export const schema = {
 					},
 					{
 						name: 'turnOffTv',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'Boolean', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: []
+					},
+					{
+						name: 'turnOnTv',
 						type: {
 							kind: 'NON_NULL',
 							ofType: { name: 'Boolean', kind: 'SCALAR', ofType: null, __proto__: null }
@@ -2914,6 +2983,14 @@ export const schema = {
 									ofType: { name: 'AppInfo', kind: 'OBJECT', ofType: null, __proto__: null }
 								}
 							}
+						},
+						args: []
+					},
+					{
+						name: 'displaySettings',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'DisplaySettings', kind: 'OBJECT', ofType: null, __proto__: null }
 						},
 						args: []
 					},

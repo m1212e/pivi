@@ -113,7 +113,28 @@ export const playerVolumeNotification = new NotificationType<
 	z.infer<typeof playerVolumeParamsSchema>
 >('remote/playerVolume');
 
+// The phone's power menu. `wake` also turns the TV on over HDMI-CEC, which
+// is how a TV switched off by its own remote comes back too.
+export const powerParamsSchema = z.object({ action: z.enum(['sleep', 'wake', 'restart']) });
+export const powerNotification = new NotificationType<z.infer<typeof powerParamsSchema>>(
+	'remote/power'
+);
+
+// The phone's "Report a problem". The TV answers with `remote/report`, since
+// only it can reach the device's diagnostics.
+export const requestReportParamsSchema = z.object({ description: z.string().max(10_000) });
+export const requestReportNotification = new NotificationType<
+	z.infer<typeof requestReportParamsSchema>
+>('remote/requestReport');
+
 // TV -> phone
+
+// Kept well under the relay's frame limit, the report trims itself to fit.
+export const MAX_REPORT_LENGTH = 1_000_000;
+export const reportParamsSchema = z.object({ text: z.string().max(MAX_REPORT_LENGTH) });
+export const reportNotification = new NotificationType<z.infer<typeof reportParamsSchema>>(
+	'remote/report'
+);
 
 // A pre-login profile, enough for the phone to draw the same picker tile.
 const profileSchema = z.object({
@@ -175,6 +196,8 @@ export const stateParamsSchema = z.object({
 	// above the trackpad, not instead of it, since the dashboard still
 	// needs it for navigating and scrolling.
 	apps: z.array(appSchema),
+	// In sleep mode (state/sleep.svelte.ts) the phone shows only a wake button.
+	sleeping: z.boolean().default(false),
 	// True on /play/*, switches the phone to its player tab.
 	hasPlayer: z.boolean(),
 	// Lets the play/pause button show the action it would actually take.

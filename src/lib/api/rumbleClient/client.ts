@@ -233,6 +233,12 @@ export type DateWhereInputArgument = {
 	notLike?: String | null | undefined;
 };
 
+export type DisplaySettings = {
+	mode: String;
+	modes: String[];
+	supported: Boolean;
+};
+
 export type EmailAddress = string;
 
 export type Float = number;
@@ -384,15 +390,18 @@ export type Mutation = {
 	postponeSystemUpdate: Boolean;
 	powerOffDevice: Boolean;
 	previewAppInstall: (p: { image: String; publicKey?: String | null | undefined }) => Boolean;
+	rebootDevice: Boolean;
 	register: (p: { pin: String; username: String }) => Boolean;
 	rejectAppUpdate: (p: { appId: String }) => Boolean;
 	scanWifiNetworks: Boolean;
 	setAppAutoUpdate: (p: { appId: String; autoUpdate: Boolean }) => Boolean;
 	setAppEnabled: (p: { appId: String; enabled: Boolean }) => Boolean;
 	setAppPermission: (p: { appId: String; granted: Boolean; permission: String }) => Boolean;
+	setDisplayMode: (p: { mode: String }) => Boolean;
 	setProfileLocale: (p: { locale: String }) => Boolean;
 	signOut: Boolean;
 	turnOffTv: Boolean;
+	turnOnTv: Boolean;
 	uninstallApp: (p: { appId: String }) => Boolean;
 };
 
@@ -435,6 +444,7 @@ export type Query = {
 	appScreen: (p: { appId: String; screenId: String }) => AppScreenData;
 	appSkipSegments: (p: { appId: String; sessionId: String }) => AppSkipSegment[];
 	apps: () => AppInfo[];
+	displaySettings: () => DisplaySettings;
 	me: () => User | null;
 	network: () => Network;
 	pairing: () => Pairing;
