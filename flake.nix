@@ -27,25 +27,39 @@
         "x86_64-linux"
         "aarch64-linux"
       ];
-      forAllSystems =
-        f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
+      forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
 
-      # The appliance, one per architecture: an SD card for the Raspberry Pi 3,
-      # 4 and 5 (nix/aarch64.nix) and a disk image for UEFI PCs (nix/x86_64.nix).
-      # No single image can cover both — they differ in kernel, bootloader and
-      # every binary — but within each, one image boots every supported device.
+      # The appliance: an SD card for the Raspberry Pi 3, 4 and 5 on the
+      # mainline kernel (nix/aarch64.nix), the same on Raspberry Pi's own kernel
+      # for hardware video decoding (nix/raspberry-pi.nix), and a disk image for
+      # UEFI PCs (nix/x86_64.nix). No single image can cover both architectures,
+      # they differ in kernel, bootloader and every binary, but within each, one
+      # image boots every supported device.
       applianceSystem =
-        arch: modules:
+        variant: arch: modules:
         nixpkgs.lib.nixosSystem {
           system = "${arch}-linux";
           modules = [
             self.nixosModules.default
             ./nix/image.nix
             # Which release asset the device follows (nix/updates.nix).
-            { services.pivi.updates.variant = arch; }
+            { services.pivi.updates.variant = variant; }
           ]
           ++ modules;
         };
+
+      piModules = [
+        # Every board's support: their initrd modules add up, and
+        # nix/aarch64.nix settles the one option they disagree on.
+        nixos-hardware.nixosModules.raspberry-pi-3
+        nixos-hardware.nixosModules.raspberry-pi-4
+        nixos-hardware.nixosModules.raspberry-pi-5
+        ./nix/aarch64.nix
+        nixos-generators.nixosModules.sd-aarch64
+        # Left raw: CI compresses it with xz (image.yml), which GNOME Disks,
+        # Raspberry Pi Imager and Etcher all flash directly, unlike zstd.
+        { sdImage.compressImage = false; }
+      ];
 
       # The image format module is part of the system, not a wrapper around it:
       # it supplies the root filesystem (by label, as the flashed disk presents
@@ -54,19 +68,11 @@
       # the image being generated from a second, subtly different one — which
       # also means `nix flake check` validates exactly what gets flashed.
       appliances = {
-        aarch64 = applianceSystem "aarch64" [
-          # Every board's support: their initrd modules add up, and
-          # nix/aarch64.nix settles the one option they disagree on.
-          nixos-hardware.nixosModules.raspberry-pi-3
-          nixos-hardware.nixosModules.raspberry-pi-4
-          nixos-hardware.nixosModules.raspberry-pi-5
-          ./nix/aarch64.nix
-          nixos-generators.nixosModules.sd-aarch64
-          # Left raw: CI compresses it with xz (image.yml), which GNOME Disks,
-          # Raspberry Pi Imager and Etcher all flash directly, unlike zstd.
-          { sdImage.compressImage = false; }
-        ];
-        x86_64 = applianceSystem "x86_64" [ ./nix/x86_64.nix ];
+        aarch64 = applianceSystem "aarch64" "aarch64" piModules;
+        raspberry-pi = applianceSystem "raspberry-pi" "aarch64" (
+          piModules ++ [ (import ./nix/raspberry-pi.nix nixos-hardware) ]
+        );
+        x86_64 = applianceSystem "x86_64" "x86_64" [ ./nix/x86_64.nix ];
       };
     in
     {
@@ -89,6 +95,9 @@
               x86_64-linux = appliances.x86_64.config.system.build.image;
             }
             .${system};
+        }
+        // nixpkgs.lib.optionalAttrs (system == "aarch64-linux") {
+          image-raspberry-pi = appliances.raspberry-pi.config.system.build.sdImage;
         }
       );
 

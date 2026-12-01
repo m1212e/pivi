@@ -147,6 +147,16 @@ async function displays(): Promise<string> {
 	return lines.filter(Boolean).join('\n') || '(nothing connected)';
 }
 
+// The hardware video decoders the kernel offers. On a Pi 4 with Raspberry Pi's
+// kernel, H.264 is bcm2835-codec-decode at /dev/video10. The mainline kernel has none.
+async function videoDecoders(): Promise<string> {
+	const devices = (await readdir('/sys/class/video4linux').catch(() => [])).sort();
+	const lines = await Promise.all(
+		devices.map(async (name) => `${name}: ${await read(`/sys/class/video4linux/${name}/name`)}`)
+	);
+	return lines.join('\n') || '(none)';
+}
+
 async function journal(): Promise<string> {
 	if (!JOURNALCTL) return '(not available on this system)';
 	try {
@@ -174,12 +184,14 @@ async function journal(): Promise<string> {
 
 /** Plain text describing the device right now, for attaching to a bug report. */
 export async function systemReport(): Promise<string> {
-	const [model, cpu, mem, clocks, screens, log, graphics] = await Promise.all([
+	const [model, kernel, cpu, mem, clocks, screens, decoders, log, graphics] = await Promise.all([
 		read('/proc/device-tree/model'),
+		read('/proc/sys/kernel/osrelease'),
 		cpuUsage(),
 		memory(),
 		clocksAndHeat(),
 		displays(),
+		videoDecoders(),
 		journal(),
 		graphicsReport()
 	]);
@@ -190,12 +202,13 @@ export async function systemReport(): Promise<string> {
 	return [
 		[
 			'Device',
-			`pivi ${version}\n${model ?? '(no device tree model)'}\nUp ${Math.round(uptime() / 60)} min, load ${load}`
+			`pivi ${version}\n${model ?? '(no device tree model)'}\nKernel ${kernel}\nUp ${Math.round(uptime() / 60)} min, load ${load}`
 		],
 		['CPU', cpu],
 		['Memory', mem],
 		['Clocks and temperature', clocks],
 		['Displays', screens],
+		['Video decoders', decoders],
 		['Server warnings and errors', log]
 	]
 		.map(([title, body]) => `## ${title}\n${body}`)

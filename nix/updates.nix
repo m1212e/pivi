@@ -173,6 +173,7 @@ in
     variant = lib.mkOption {
       type = lib.types.enum [
         "aarch64"
+        "raspberry-pi"
         "x86_64"
       ];
       description = "Which image's build to follow, as named in the release assets.";

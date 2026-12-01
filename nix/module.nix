@@ -98,10 +98,29 @@ let
     mkdir -p $out/share/google/chrome
     ln -s ${widevineDir}/WidevineCdm $out/share/google/chrome/WidevineCdm
   '';
-  kioskChromium = pkgs.chromium.override {
-    enableWideVine = true;
-    widevine-cdm = widevineOnDevice;
-  };
+  # Extra patches go into the browser derivation itself, which the wrapper only
+  # reaches through the scope it builds Chromium in. Any patch means compiling
+  # Chromium, nothing of it is in a binary cache then.
+  kioskChromium = pkgs.chromium.override (
+    {
+      enableWideVine = true;
+      widevine-cdm = widevineOnDevice;
+    }
+    // lib.optionalAttrs (cfg.kiosk.chromiumPatches != [ ]) {
+      newScope =
+        extra:
+        pkgs.newScope (
+          extra
+          // lib.optionalAttrs (extra ? mkChromiumDerivation) {
+            mkChromiumDerivation =
+              buildFun:
+              extra.mkChromiumDerivation (
+                base: buildFun base // { patches = base.patches ++ cfg.kiosk.chromiumPatches; }
+              );
+          }
+        );
+    }
+  );
 in
 {
   options.services.pivi = {
@@ -334,6 +353,31 @@ in
         '';
       };
 
+      chromiumFeatures = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [
+          "VaapiVideoDecoder"
+          "VaapiVideoDecodeLinuxGL"
+        ];
+        example = [ "AcceleratedVideoDecodeLinuxGL" ];
+        description = ''
+          Chromium features to switch on, passed as one `--enable-features`.
+          Chromium only reads the last such flag, so add features here rather
+          than in {option}`services.pivi.kiosk.extraChromiumFlags`.
+        '';
+      };
+
+      chromiumPatches = lib.mkOption {
+        type = lib.types.listOf lib.types.path;
+        default = [ ];
+        example = lib.literalExpression "[ ./my-chromium.patch ]";
+        description = ''
+          Patches applied to the kiosk's Chromium. Anything here means
+          building Chromium from source, many hours even on a fast machine,
+          since no binary cache has the result.
+        '';
+      };
+
       extraChromiumFlags = lib.mkOption {
         type = lib.types.listOf lib.types.str;
         default = [ ];
@@ -497,7 +541,8 @@ in
       wants = [ "network-online.target" ];
       after = [
         "network-online.target"
-      ] ++ lib.optional cfg.database.createLocally "postgresql.service";
+      ]
+      ++ lib.optional cfg.database.createLocally "postgresql.service";
       requires = lib.optional cfg.database.createLocally "postgresql.service";
 
       environment = {
@@ -599,7 +644,11 @@ in
           flags = [
             "--kiosk"
             "--ozone-platform=wayland"
-            "--enable-features=VaapiVideoDecoder,VaapiVideoDecodeLinuxGL"
+          ]
+          ++ lib.optional (
+            cfg.kiosk.chromiumFeatures != [ ]
+          ) "--enable-features=${lib.concatStringsSep "," cfg.kiosk.chromiumFeatures}"
+          ++ [
             "--ignore-gpu-blocklist"
             "--enable-gpu-rasterization"
             # After a few GPU process crashes Chromium gives up on the GPU
@@ -624,7 +673,8 @@ in
             # No keyring on the kiosk; skip the unlock prompt.
             "--password-store=basic"
             "--user-data-dir=/var/lib/pivi-kiosk"
-          ] ++ cfg.kiosk.extraChromiumFlags;
+          ]
+          ++ cfg.kiosk.extraChromiumFlags;
         in
         pkgs.writeShellScript "pivi-kiosk" ''
           board_flags=()
