@@ -101,7 +101,11 @@ jobs:
         run: |
           set -euo pipefail
           kiosk=$(nix eval --raw .#nixosConfigurations.raspberry-pi.config.services.cage.program.drvPath)
-          if nix build "$kiosk^*" --dry-run 2>&1 | sed -n '/will be built/,$p' | grep -q 'chromium-unwrapped'; then
+          # Captured first: with pipefail, grep -q quitting early would fail
+          # the pipeline and read as "nothing to build".
+          plan=$(nix build "$kiosk^*" --dry-run 2>&1)
+          to_build=$(sed -n '/will be built/,/will be fetched/p' <<<"$plan")
+          if grep -q 'chromium-unwrapped' <<<"$to_build"; then
             echo "::error::The patched Chromium for this nixpkgs is not in pivi.cachix.org. Build and push it from an aarch64 machine: nix build .#nixosConfigurations.raspberry-pi.config.services.cage.program && nix path-info -r ./result | cachix push pivi"
             exit 1
           fi
