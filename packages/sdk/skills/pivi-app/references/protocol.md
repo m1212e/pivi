@@ -313,6 +313,7 @@ Params:
 type Params = {
   sessionId: string;
   maxHeight?: number;
+  codecs?: ("h264" | "vp9" | "av1" | "hevc")[];
 }
 ```
 

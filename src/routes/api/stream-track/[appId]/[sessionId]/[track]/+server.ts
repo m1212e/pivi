@@ -7,7 +7,7 @@
 // just with this route standing in for direct CORS-friendly access to the
 // underlying CDN. Generic over any app: it only ever touches the generic
 // ResolvedStream shape (src/routes/api/stream is the same way).
-import { requireTrackName, resolveTrack } from '#api/apps/trackResolution';
+import { requireTrackName, resolveTrack, streamChoiceFrom } from '#api/apps/trackResolution';
 import type { RequestHandler } from './$types';
 
 function forwardableHeaders(upstream: Response): Headers {
@@ -22,8 +22,7 @@ function forwardableHeaders(upstream: Response): Headers {
 export const GET: RequestHandler = async ({ params, url, request }) => {
 	const { appId, sessionId } = params;
 	const track = requireTrackName(params.track);
-	const maxHeight = Number(url.searchParams.get('quality')) || undefined;
-	const target = await resolveTrack(appId, sessionId, track, maxHeight);
+	const target = await resolveTrack(appId, sessionId, track, streamChoiceFrom(url));
 
 	// Forwarded verbatim -- both the MSE pump's own range requests and
 	// Shaka's segment/index fetches ask for specific byte windows, not the

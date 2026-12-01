@@ -28,6 +28,8 @@ import {
 	playerChatModeParamsSchema,
 	playerQualityNotification,
 	playerQualityParamsSchema,
+	playerCodecNotification,
+	playerCodecParamsSchema,
 	playerSeekNotification,
 	playerSeekParamsSchema,
 	playerSubtitleNotification,
@@ -88,6 +90,7 @@ const INITIAL_TV_STATE: TvState = {
 	quality: 0,
 	qualityOptions: [],
 	qualityModes: {},
+	codec: null,
 	subtitleTracks: [],
 	subtitleLanguage: null,
 	diagnosticsOpen: false,
@@ -375,6 +378,10 @@ export function createRemoteController() {
 		selectQuality(quality: number) {
 			if (quality === tv.quality) return;
 			send(playerQualityNotification, playerQualityParamsSchema, { quality }, BUZZ.strong);
+		},
+		selectCodec(codec: z.infer<typeof playerCodecParamsSchema>['codec']) {
+			if (codec === tv.codec?.choice) return;
+			send(playerCodecNotification, playerCodecParamsSchema, { codec }, BUZZ.strong);
 		},
 		selectChatMode(mode: z.infer<typeof playerChatModeParamsSchema>['mode']) {
 			if (mode === tv.chat.mode) return;

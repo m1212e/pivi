@@ -438,6 +438,7 @@ export type Query = {
 	appNextSession: (p: { appId: String; context: String; sessionId: String }) => AppNextSession;
 	appPlaybackInfo: (p: {
 		appId: String;
+		codecs?: String[] | null | undefined;
 		maxHeight?: Int | null | undefined;
 		sessionId: String;
 	}) => AppPlaybackInfo;

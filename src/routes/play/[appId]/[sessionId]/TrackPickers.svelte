@@ -1,6 +1,8 @@
 <script lang="ts">
 	import {
 		Captions,
+		Cpu,
+		Film,
 		Gauge,
 		Layers,
 		MessageSquare,
@@ -12,6 +14,12 @@
 	import * as m from '#lib/paraglide/messages';
 	import Select from '#lib/components/Select.svelte';
 	import { CHAT_MODES, chatModeLabel, type ChatMode } from '#lib/playback/chatMode';
+	import {
+		CODEC_CHOICES,
+		codecLabel,
+		type CodecChoice,
+		type CodecPicker
+	} from '#lib/playback/codecs';
 	import type { QualityMode, QualityOption } from '#lib/playback/quality';
 	import { subtitleOptions, type SubtitleTrack } from '#lib/playback/subtitles';
 
@@ -26,7 +34,9 @@
 		chatMode,
 		onSubtitle,
 		onQuality,
-		onChatMode
+		onChatMode,
+		codec,
+		onCodec
 	}: {
 		subtitleTracks: SubtitleTrack[];
 		/** null means captions off. */
@@ -42,6 +52,9 @@
 		onSubtitle: (language: string | null) => void;
 		onQuality: (quality: QualityOption) => void;
 		onChatMode: (mode: ChatMode) => void;
+		/** Null when the stream has no codec to pick, like an HLS playlist. */
+		codec: CodecPicker | null;
+		onCodec: (choice: CodecChoice) => void;
 	} = $props();
 
 	const subtitleChoices = $derived(subtitleOptions(subtitleTracks));
@@ -67,6 +80,17 @@
 		<span title={m.quality_mode_hls()}>
 			<Radio class="size-4 {onLight ? 'text-violet-600' : 'text-violet-400'}" />
 		</span>
+	{/if}
+{/snippet}
+
+{#snippet codecOption(choice: CodecChoice, onLight: boolean)}
+	{#if codec}
+		<span>{codecLabel(choice, codec, m.codec_auto())}</span>
+		{#if choice !== 'auto' && codec.hardware.includes(choice)}
+			<span title={m.codec_hardware()}>
+				<Cpu class="size-4 {onLight ? 'text-emerald-600' : 'text-emerald-400'}" />
+			</span>
+		{/if}
 	{/if}
 {/snippet}
 
@@ -120,6 +144,23 @@
 				label={m.quality()}
 				disabled={locked}
 				option={qualityOption}
+			/>
+		</div>
+	{/if}
+
+	{#if codec}
+		<div class="flex flex-col items-center gap-2">
+			<span class="flex items-center gap-1.5 text-xs font-medium text-white/50">
+				<Film class="size-4" />
+				{m.codec()}
+			</span>
+			<Select
+				value={codec.choice}
+				onChange={onCodec}
+				options={CODEC_CHOICES}
+				label={m.codec()}
+				disabled={locked}
+				option={codecOption}
 			/>
 		</div>
 	{/if}

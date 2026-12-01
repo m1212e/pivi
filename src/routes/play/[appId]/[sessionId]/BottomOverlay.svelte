@@ -2,6 +2,7 @@
 	import type { QualityMode, QualityOption } from '#lib/playback/quality';
 	import type { SubtitleTrack } from '#lib/playback/subtitles';
 	import type { ChatMode } from '#lib/playback/chatMode';
+	import type { CodecChoice, CodecPicker } from '#lib/playback/codecs';
 	import LiveBadge from './LiveBadge.svelte';
 	import ProgressBar from './ProgressBar.svelte';
 	import TrackPickers from './TrackPickers.svelte';
@@ -33,7 +34,9 @@
 		onSeekBy,
 		onSeek,
 		onSubtitle,
-		onQuality
+		onQuality,
+		codec,
+		onCodec
 	}: {
 		visible: boolean;
 		locked: boolean;
@@ -62,6 +65,8 @@
 		onSeek: (seconds: number) => void;
 		onSubtitle: (language: string | null) => void;
 		onQuality: (quality: QualityOption) => void;
+		codec: CodecPicker | null;
+		onCodec: (choice: CodecChoice) => void;
 	} = $props();
 </script>
 
@@ -100,6 +105,8 @@
 			{onSubtitle}
 			{onQuality}
 			{onChatMode}
+			{codec}
+			{onCodec}
 		/>
 	</div>
 

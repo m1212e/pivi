@@ -71,7 +71,8 @@ import {
 	type ChatBatch,
 	type ChatMessage,
 	type ResolvedStream,
-	type SkipSegment
+	type SkipSegment,
+	type VideoCodec
 } from '@pivi/sdk/protocol';
 import { dashboardContributionSchema } from '@pivi/sdk/dashboard';
 import { appScreenSchema } from '@pivi/sdk/ui';
@@ -85,6 +86,9 @@ import type { RunningSandbox, SandboxHandlers } from './sandbox/types';
  * and stream code. Everything crossing it is already validated and filtered,
  * so callers never touch the raw protocol.
  */
+/** What the viewer asked for besides the session, passed through to the app's resolveStream. */
+export type StreamChoice = { maxHeight?: number; codecs?: VideoCodec[] };
+
 export type AppInstance = {
 	manifest: AppManifest;
 	getDashboard(): DashboardContribution | undefined;
@@ -93,7 +97,7 @@ export type AppInstance = {
 	setLocale(locale: string): void;
 	// Asks for new dashboard cards, which arrive as a normal dashboard update.
 	refreshDashboard(): void;
-	resolveStream(sessionId: string, maxHeight?: number): Promise<ResolvedStream>;
+	resolveStream(sessionId: string, choice?: StreamChoice): Promise<ResolvedStream>;
 	resolveSkipSegments(sessionId: string): Promise<SkipSegment[]>;
 	resolveNext(sessionId: string, context: string): Promise<string | undefined>;
 	// Undefined fields when the app has nothing to say (or fails to answer).
@@ -582,10 +586,14 @@ export async function loadApp(options: LoadAppOptions): Promise<AppInstance> {
 			if (supports(uiEventNotification)) connection.sendNotification(uiEventNotification, event);
 		},
 
-		async resolveStream(sessionId, maxHeight) {
+		async resolveStream(sessionId, { maxHeight, codecs } = {}) {
 			if (!supports(resolveStreamRequest)) throw new Error('This app cannot play media');
 			return resolvedStreamSchema.parse(
-				await request(resolveStreamRequest, { sessionId, maxHeight }, watchdog.resolveStreamMs)
+				await request(
+					resolveStreamRequest,
+					{ sessionId, maxHeight, codecs },
+					watchdog.resolveStreamMs
+				)
 			);
 		},
 

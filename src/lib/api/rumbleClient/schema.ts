@@ -2908,6 +2908,16 @@ export const schema = {
 								}
 							},
 							{
+								name: 'codecs',
+								type: {
+									kind: 'LIST',
+									ofType: {
+										kind: 'NON_NULL',
+										ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+									}
+								}
+							},
+							{
 								name: 'maxHeight',
 								type: { kind: 'SCALAR', name: 'Int', ofType: null, __proto__: null }
 							},

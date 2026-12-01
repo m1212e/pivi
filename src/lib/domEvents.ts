@@ -6,6 +6,7 @@ export const DOM_EVENTS = {
 	playerAction: 'pivi-player-action',
 	playerSeek: 'pivi-player-seek',
 	playerQuality: 'pivi-player-quality',
+	playerCodec: 'pivi-player-codec',
 	playerSubtitle: 'pivi-player-subtitle',
 	playerVolume: 'pivi-player-volume',
 	playerChatMode: 'pivi-player-chat-mode',

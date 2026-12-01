@@ -5,6 +5,7 @@
 import { schemaBuilder } from '../rumble';
 import { getApp, holdApp } from '../apps/manager';
 import { resolveStreamCached } from '../apps/streamCache';
+import { knownCodecs } from '../apps/trackResolution';
 import { resolveSkipSegmentsCached } from '../apps/skipSegmentsCache';
 import { chatEventKey, chatPubSub } from '../apps/events';
 import { releaseWhenDone } from '../apps/usage';
@@ -148,20 +149,20 @@ schemaBuilder.queryFields((t) => ({
 		args: {
 			appId: t.arg.string({ required: true }),
 			sessionId: t.arg.string({ required: true }),
-			// Kept in step with the streaming proxy's own `?quality=` so this
-			// hits the same cache entry instead of resolving the stream twice.
-			maxHeight: t.arg.int({ required: false })
+			// Kept in step with the streaming proxy's own `?quality=` and
+			// `?codecs=` so this hits the same cache entry instead of resolving
+			// the stream twice.
+			maxHeight: t.arg.int({ required: false }),
+			codecs: t.arg.stringList({ required: false })
 		},
 		resolve: async (_root, args, ctx) => {
 			// Playing something of the app counts as opening it, see appUsage.ts.
 			if (ctx.user) void markAppUsed(ctx.user.id, args.appId);
 			const app = await getApp(args.appId);
-			const stream = await resolveStreamCached(
-				args.appId,
-				args.sessionId,
-				app,
-				args.maxHeight ?? undefined
-			);
+			const stream = await resolveStreamCached(args.appId, args.sessionId, app, {
+				maxHeight: args.maxHeight ?? undefined,
+				codecs: knownCodecs(args.codecs ?? [])
+			});
 			return toGraphqlPlaybackInfo(stream, app.manifest.features.includes('chat'));
 		}
 	}),

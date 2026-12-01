@@ -22,7 +22,7 @@ import {
 } from '#api/apps/hlsPlaylist';
 import { getApp } from '#api/apps/manager';
 import type { AppInstance } from '#api/apps/runtime';
-import { resolveStreamOrError } from '#api/apps/trackResolution';
+import { resolveStreamOrError, streamChoiceFrom } from '#api/apps/trackResolution';
 import type { RequestHandler } from './$types';
 
 // A master playlist is a few KB, a live media playlist a few dozen.
@@ -33,8 +33,7 @@ const FORWARDED_HEADERS = ['content-type', 'content-length', 'content-range', 'a
 type Target = { app: AppInstance; url: string };
 
 async function sessionPlaylist(appId: string, sessionId: string, url: URL): Promise<Target> {
-	const maxHeight = Number(url.searchParams.get('quality')) || undefined;
-	const { app, stream } = await resolveStreamOrError(appId, sessionId, maxHeight);
+	const { app, stream } = await resolveStreamOrError(appId, sessionId, streamChoiceFrom(url));
 	if (stream.videoContainer !== 'hls') error(404, 'This session is not an HLS stream');
 	return { app, url: stream.videoUrl };
 }

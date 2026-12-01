@@ -104,6 +104,11 @@ export function createQualityCatalog({
 	}
 
 	return {
+		/** Forgets every tier, after a codec switch that changes what each one resolves to. */
+		reset() {
+			meta = {};
+			mseAvailability = {};
+		},
 		metaFor,
 		get modes() {
 			return modes;

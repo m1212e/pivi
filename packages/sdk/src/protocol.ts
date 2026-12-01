@@ -151,11 +151,23 @@ export const resolvedStreamSchema = z.object({
 });
 export type ResolvedStream = z.infer<typeof resolvedStreamSchema>;
 
+/** Video codec families the player can ask for, see `codecs` on resolveStream. */
+export const videoCodecSchema = z.enum(['h264', 'vp9', 'av1', 'hevc']);
+export type VideoCodec = z.infer<typeof videoCodecSchema>;
+
 // `maxHeight` lets the viewer cap quality in the player, since always asking
 // for the best stream made real-time remuxing choppy in practice.
+//
+// `codecs` is the viewer's codec preference, most wanted first: what this
+// device decodes in hardware, or whatever the viewer picked. Choose the height
+// from `maxHeight` exactly as without it, then among the formats of that
+// height take the first codec in the list you have, and anything else if none
+// match. A weak device decodes 1080p H.264 smoothly and the same video in AV1
+// not at all, so this matters as much as the height. Absent means no preference.
 export const resolveStreamParamsSchema = z.object({
 	sessionId: z.string(),
-	maxHeight: z.number().optional()
+	maxHeight: z.number().optional(),
+	codecs: z.array(videoCodecSchema).max(videoCodecSchema.options.length).optional()
 });
 /** How the shared player gets something playable for a `session` action, from any app with the `playback` feature. */
 export const resolveStreamRequest = new RequestType<

@@ -3,6 +3,7 @@
 // Each method comes with a zod schema so both ends validate what crosses the
 // boundary (see rpc.ts) and can't drift apart.
 import { isHttpsUrl } from '@pivi/sdk/limits';
+import { videoCodecSchema } from '@pivi/sdk/protocol';
 import { NotificationType, NotificationType0 } from 'vscode-jsonrpc';
 import { z } from 'zod';
 
@@ -96,6 +97,12 @@ export const playerChatModeNotification = new NotificationType<
 >('remote/playerChatMode');
 
 export const playerQualityParamsSchema = z.object({ quality: z.number() });
+export const playerCodecParamsSchema = z.object({
+	codec: z.enum(['auto', ...videoCodecSchema.options])
+});
+export const playerCodecNotification = new NotificationType<
+	z.infer<typeof playerCodecParamsSchema>
+>('remote/playerCodec');
 export const playerQualityNotification = new NotificationType<
 	z.infer<typeof playerQualityParamsSchema>
 >('remote/playerQuality');
@@ -211,6 +218,15 @@ export const stateParamsSchema = z.object({
 	// Per-tier playback mode for the same icons as the TV's quality list,
 	// keyed by quality as a string (JSON keys are). Missing means not known yet.
 	qualityModes: z.record(z.string(), z.enum(['direct', 'mse', 'ffmpeg', 'hls'])),
+	// The codec picker (#lib/playback/codecs), null where the stream has none.
+	codec: z
+		.object({
+			choice: z.enum(['auto', ...videoCodecSchema.options]),
+			automatic: videoCodecSchema.nullable(),
+			hardware: z.array(videoCodecSchema)
+		})
+		.nullable()
+		.default(null),
 	// Caption tracks and the active one (`null` is off). Empty hides the
 	// phone's picker, which is the usual case.
 	subtitleTracks: z.array(subtitleTrackSchema),

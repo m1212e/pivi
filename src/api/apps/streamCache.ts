@@ -1,5 +1,5 @@
 import type { ResolvedStream } from '@pivi/sdk/protocol';
-import type { AppInstance } from './runtime';
+import type { AppInstance, StreamChoice } from './runtime';
 import { createTtlCache } from './ttlCache';
 import { assertAppUrl } from './appFetch';
 
@@ -41,13 +41,13 @@ export function resolveStreamCached(
 	appId: string,
 	sessionId: string,
 	app: AppInstance,
-	maxHeight?: number
+	choice: StreamChoice = {}
 ): Promise<ResolvedStream> {
-	// A quality change is a genuinely different resolved stream (different
-	// URLs/codecs), not just a different offset into the same one, so it
-	// needs its own cache entry rather than reusing whatever the last
+	// A quality or codec change is a genuinely different resolved stream
+	// (different URLs/codecs), not just a different offset into the same one,
+	// so it needs its own cache entry rather than reusing whatever the last
 	// resolution for this session happened to be.
-	const key = `${appId}:${sessionId}:${maxHeight ?? 'auto'}`;
+	const key = `${appId}:${sessionId}:${choice.maxHeight ?? 'auto'}:${choice.codecs?.join(',') ?? 'any'}`;
 	const hit = cache.get(key);
 	if (hit) return Promise.resolve(hit);
 
@@ -55,7 +55,7 @@ export function resolveStreamCached(
 	if (running) return running;
 
 	const resolution = (async () => {
-		const value = await app.resolveStream(sessionId, maxHeight);
+		const value = await app.resolveStream(sessionId, choice);
 		await assertSafeStream(app, value);
 		cache.set(key, value);
 		return value;

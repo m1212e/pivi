@@ -13,9 +13,11 @@
 	import {
 		clampVolume,
 		loadChatMode,
+		loadCodecChoice,
 		loadSubtitleLanguage,
 		loadVolume,
 		saveChatMode,
+		saveCodecChoice,
 		saveSubtitleLanguage,
 		saveVolume
 	} from '#lib/playback/preferences';
@@ -27,6 +29,7 @@
 		type QualityOption
 	} from '#lib/playback/quality';
 	import { createQualityCatalog } from '#lib/playback/qualityCatalog.svelte';
+	import { codecPreference, decoderSupport, type CodecChoice } from '#lib/playback/codecs';
 	import {
 		announcePlayerStateChange,
 		bindRemotePlayerEvents,
@@ -52,10 +55,16 @@
 	const sessionId = page.params.sessionId!;
 	// Set when the session was started from a sequence such as a playlist.
 	const context = page.url.searchParams.get('context');
-	const urls = createSessionUrls(appId, sessionId);
 	const storage = browserStorage(browser);
 
 	const preferredHeight = screenStartHeight();
+
+	// Asked for on every resolve, see #lib/playback/codecs. A switch re-resolves the session.
+	const support = await decoderSupport(preferredHeight);
+	const initialCodecChoice = loadCodecChoice(storage);
+	let codecChoice = $state<CodecChoice>(initialCodecChoice);
+	const codecs = $derived(codecPreference(codecChoice, support));
+	const urls = createSessionUrls(appId, sessionId, () => codecs);
 
 	// What differs per quality tier. Codecs depend on the tier, so they are
 	// asked for again on every switch.
@@ -70,7 +79,12 @@
 	// Metadata only, raw stream URLs stay on the server.
 	// Fetched once, title and duration don't change mid-session.
 	const info = await client.liveQuery.appPlaybackInfo({
-		__args: { appId, sessionId, maxHeight: preferredHeight },
+		__args: {
+			appId,
+			sessionId,
+			maxHeight: preferredHeight,
+			codecs: codecPreference(initialCodecChoice, support)
+		},
 		title: true,
 		duration: true,
 		live: true,
@@ -124,7 +138,10 @@
 		defaultMeta: info ? toQualityMeta(info) : undefined,
 		fetchMeta: (option) =>
 			client.query
-				.appPlaybackInfo({ __args: { appId, sessionId, maxHeight: option }, ...TIER_FIELDS })
+				.appPlaybackInfo({
+					__args: { appId, sessionId, maxHeight: option, codecs },
+					...TIER_FIELDS
+				})
 				.then((result) => (result ? toQualityMeta(result) : undefined))
 				.catch(() => undefined)
 	});
@@ -189,6 +206,33 @@
 		if (meta && quality === target) engine.setupPlayback(meta, resumeAt);
 	}
 
+	// Every tier resolves to a different stream now, so it starts over like a
+	// quality switch, from where the video was.
+	async function selectCodec(choice: CodecChoice) {
+		if (choice === codecChoice) return;
+		const resumeAt = engine.position;
+		codecChoice = choice;
+		saveCodecChoice(storage, choice);
+		catalog.reset();
+		const meta = await catalog.ensure(quality);
+		if (meta && codecChoice === choice) engine.setupPlayback(meta, resumeAt);
+		void catalog.resolveAll();
+	}
+
+	// HLS players pick among the playlist's own variants, the app has no codec to choose.
+	const codecSelectable = $derived(
+		allowed.quality && catalog.metaFor(quality)?.videoContainer !== 'hls'
+	);
+	const codecPicker = $derived(
+		codecSelectable
+			? {
+					choice: codecChoice,
+					automatic: codecPreference('auto', support)[0] ?? null,
+					hardware: support.hardware
+				}
+			: null
+	);
+
 	function selectChatMode(mode: ChatMode) {
 		chatMode = mode;
 		saveChatMode(storage, mode);
@@ -232,6 +276,7 @@
 				})[action](),
 			onSeek: (seconds) => allowed.seek && engine.seek(seconds),
 			onQuality: selectQuality,
+			onCodec: (choice) => codecSelectable && selectCodec(choice),
 			onSubtitle: selectSubtitle,
 			onVolume: (target) => allowed.volume && (volume = clampVolume(target)),
 			onChatMode: (mode) => chatAvailable && selectChatMode(mode),
@@ -243,6 +288,7 @@
 	// Quality, subtitle pick and the info panel change without a DOM mutation RemoteBridge would see.
 	$effect(() => {
 		void quality;
+		void codecChoice;
 		void subtitleLanguage;
 		void diagnostics.open;
 		void chatMode;
@@ -260,6 +306,7 @@
 			qualities,
 			quality,
 			qualityModes: catalog.modes,
+			codec: codecPicker,
 			subtitleLanguage,
 			subtitleTracks,
 			diagnosticsOpen: diagnostics.open,
@@ -428,6 +475,8 @@
 				onSeek={engine.seek}
 				onSubtitle={selectSubtitle}
 				onQuality={selectQuality}
+				codec={codecPicker}
+				onCodec={selectCodec}
 			/>
 
 			<SkipSegmentBanner

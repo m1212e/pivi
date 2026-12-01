@@ -5,6 +5,7 @@ import { DOM_EVENTS } from '#lib/domEvents';
 import { clampVolume, isOfferedSubtitle } from './preferences';
 import { isOfferedQuality, type QualityMode, type QualityOption } from './quality';
 import { isChatMode, type ChatMode } from './chatMode';
+import { isCodecChoice, type CodecChoice, type CodecPicker } from './codecs';
 
 /** Transport buttons on the phone's player tab, dispatched by RemoteBridge as `DOM_EVENTS.playerAction`. */
 export type PlayerAction = 'playPause' | 'seekBack' | 'seekForward' | 'toggleInfo' | 'goToLive';
@@ -15,6 +16,8 @@ export type RemoteHandlers = {
 	onSeek: (seconds: number) => void;
 	/** Only called for a tier the session actually offers. */
 	onQuality: (quality: QualityOption) => void;
+	/** Only called with a valid choice. */
+	onCodec: (choice: CodecChoice) => void;
 	/** Only called for null (off) or a language the session actually offers. */
 	onSubtitle: (language: string | null) => void;
 	onVolume: (volume: number) => void;
@@ -44,6 +47,9 @@ export function bindRemotePlayerEvents(handlers: RemoteHandlers): () => void {
 		listen<{ quality: number }>(DOM_EVENTS.playerQuality, ({ quality }) => {
 			if (isOfferedQuality(handlers.getQualities(), quality)) handlers.onQuality(quality);
 		}),
+		listen<{ codec: unknown }>(DOM_EVENTS.playerCodec, ({ codec }) => {
+			if (isCodecChoice(codec)) handlers.onCodec(codec);
+		}),
 		listen<{ language: string | null }>(DOM_EVENTS.playerSubtitle, ({ language }) => {
 			if (isOfferedSubtitle(handlers.getSubtitleTracks(), language)) handlers.onSubtitle(language);
 		}),
@@ -71,6 +77,7 @@ type BridgeState = {
 	qualities: readonly QualityOption[];
 	quality: QualityOption | undefined;
 	qualityModes: Partial<Record<QualityOption, QualityMode>>;
+	codec: CodecPicker | null;
 	subtitleLanguage: string | null;
 	subtitleTracks: readonly { language: string; label: string | null; kind: string }[];
 	diagnosticsOpen: boolean;
@@ -90,6 +97,7 @@ export function playerBridgeAttributes(state: BridgeState) {
 		'data-pivi-player-quality': state.quality,
 		'data-pivi-player-quality-options': state.qualities.join(','),
 		'data-pivi-player-quality-modes': JSON.stringify(state.qualityModes),
+		'data-pivi-player-codec': JSON.stringify(state.codec),
 		// An attribute can't carry null, empty string stands for off.
 		'data-pivi-player-subtitle-language': state.subtitleLanguage ?? '',
 		'data-pivi-player-subtitle-tracks': JSON.stringify(state.subtitleTracks),

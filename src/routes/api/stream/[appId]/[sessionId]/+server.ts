@@ -16,7 +16,7 @@ import type { Readable } from 'node:stream';
 import { error, redirect } from '@sveltejs/kit';
 import { relayForFfmpeg } from '#api/apps/ffmpegRelay';
 import { holdApp } from '#api/apps/manager';
-import { resolveStreamOrError } from '#api/apps/trackResolution';
+import { resolveStreamOrError, streamChoiceFrom } from '#api/apps/trackResolution';
 import type { RequestHandler } from './$types';
 
 // VP9/AV1 (common for anything above 1080p) can't go in an MP4 container
@@ -149,14 +149,6 @@ function createPrebufferedStream(
 	);
 }
 
-// A cap on requested video height (@pivi/sdk/protocol's `maxHeight`) -- always
-// resolving the true "best" available stream, sometimes 4K/8K, gives ffmpeg
-// far more bitrate to remux and forward in real time than a live pipe can
-// actually sustain, which is what made playback choppy.
-function parseMaxHeight(url: URL): number | undefined {
-	return Number(url.searchParams.get('quality')) || undefined;
-}
-
 function parseSeekSeconds(url: URL): number {
 	return Number(url.searchParams.get('t') ?? 0);
 }
@@ -167,8 +159,14 @@ function contentTypeFor(container: 'webm' | 'mp4'): string {
 
 export const GET: RequestHandler = async ({ params, url, request }) => {
 	const { appId, sessionId } = params;
-	const maxHeight = parseMaxHeight(url);
-	const { app, stream: resolved } = await resolveStreamOrError(appId, sessionId, maxHeight);
+	// The quality cap matters here too: always resolving the true "best"
+	// stream, sometimes 4K/8K, gives ffmpeg far more bitrate to remux in real
+	// time than a live pipe can sustain.
+	const { app, stream: resolved } = await resolveStreamOrError(
+		appId,
+		sessionId,
+		streamChoiceFrom(url)
+	);
 	const { videoUrl, audioUrl, vcodec } = resolved;
 	// Played through src/routes/api/stream-hls only. Redirecting would hand the
 	// browser the raw playlist, and ffmpeg would fetch its segments itself.

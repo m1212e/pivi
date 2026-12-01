@@ -1,5 +1,7 @@
 import { readItem, writeItem, type KeyValueStorage } from '../storage';
 import { isChatMode, type ChatMode } from './chatMode';
+import type { VideoCodec } from '@pivi/sdk/protocol';
+import { codecPreference, decoderSupport, isCodecChoice, type CodecChoice } from './codecs';
 
 // Player settings remembered per TV browser, so they survive between videos.
 // Storage may be unavailable, so every accessor takes null and falls back to defaults.
@@ -8,6 +10,7 @@ const SKIP_ACTIVE_KEY = 'pivi:player:skipActive';
 const SUBTITLE_KEY = 'pivi:player:subtitleLanguage';
 const CHAT_OPEN_KEY = 'pivi:player:chatOpen';
 const CHAT_MODE_KEY = 'pivi:player:chatMode';
+const CODEC_KEY = 'pivi:player:codec';
 
 /** Also guards volume values arriving from the phone. */
 export function clampVolume(value: number): number {
@@ -67,4 +70,23 @@ export function loadChatMode(storage: KeyValueStorage | null): ChatMode {
 /** Called by the play page when a chat mode is picked on the TV or the phone. */
 export function saveChatMode(storage: KeyValueStorage | null, mode: ChatMode) {
 	writeItem(storage, CHAT_MODE_KEY, mode);
+}
+
+/** The codec picker's choice, automatic until changed once. */
+export function loadCodecChoice(storage: KeyValueStorage | null): CodecChoice {
+	const stored = readItem(storage, CODEC_KEY);
+	return isCodecChoice(stored) ? stored : 'auto';
+}
+
+/** Called by the play page when a codec is picked on the TV or the phone. */
+export function saveCodecChoice(storage: KeyValueStorage | null, choice: CodecChoice) {
+	writeItem(storage, CODEC_KEY, choice);
+}
+
+/** The codec list a session opens with. The warmup and the player share it, so both hit the same cached stream. */
+export async function startCodecs(
+	storage: KeyValueStorage | null,
+	height: number
+): Promise<VideoCodec[]> {
+	return codecPreference(loadCodecChoice(storage), await decoderSupport(height));
 }

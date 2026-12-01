@@ -1,4 +1,5 @@
 // Raw stream URLs never reach the client, these point at the host's proxy routes.
+import type { VideoCodec } from '@pivi/sdk/protocol';
 import type { Container, QualityOption } from './quality';
 import { playHref } from '../routes';
 
@@ -7,14 +8,28 @@ export type TrackKind = 'video' | 'audio';
 /** Handed to the engine, quality catalog and index probe so they all hit the same session. */
 export type SessionUrls = ReturnType<typeof createSessionUrls>;
 
-/** One factory so every URL for a session is built with the same encoding. */
-export function createSessionUrls(appId: string, sessionId: string) {
+/**
+ * One factory so every URL for a session is built with the same encoding.
+ * The codec preference is read on every call, so a codec switch reaches the
+ * next stream request without new URLs being handed around.
+ */
+export function createSessionUrls(
+	appId: string,
+	sessionId: string,
+	getCodecs: () => readonly VideoCodec[] = () => []
+) {
 	const app = encodeURIComponent(appId);
 	const session = encodeURIComponent(sessionId);
 	const trackBase = `/api/stream-track/${app}/${session}`;
-	// An app without quality tiers gets no cap at all.
-	const qualityParam = (quality: QualityOption | undefined): Record<string, string> =>
-		quality === undefined ? {} : { quality: String(quality) };
+	// An app without quality tiers gets no cap at all. The codecs ride along so
+	// every route resolves the same stream (api/apps/trackResolution.ts).
+	const qualityParam = (quality: QualityOption | undefined): Record<string, string> => {
+		const codecs = getCodecs();
+		return {
+			...(quality === undefined ? {} : { quality: String(quality) }),
+			...(codecs.length > 0 ? { codecs: codecs.join(',') } : {})
+		};
+	};
 
 	return {
 		stream: (seconds: number, quality: QualityOption | undefined) =>

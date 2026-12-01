@@ -37,6 +37,8 @@
 		playerChatModeParamsSchema,
 		playerQualityNotification,
 		playerQualityParamsSchema,
+		playerCodecNotification,
+		playerCodecParamsSchema,
 		playerSubtitleNotification,
 		playerSubtitleParamsSchema,
 		playerSeekNotification,
@@ -72,6 +74,7 @@
 	import { client } from '#lib/api/rumbleClient/client';
 	import { graphQLErrorMessage } from '#lib/api/errors';
 	import { buildReport } from '#lib/diagnostics/report';
+	import type { CodecPicker } from '#lib/playback/codecs';
 	import { enterSleep, sleep, wake } from '#lib/state/sleep.svelte';
 	import * as m from '#lib/paraglide/messages';
 	import { playSound } from '#lib/sounds';
@@ -196,6 +199,7 @@
 		quality: 0,
 		qualityOptions: [] as number[],
 		qualityModes: {} as Record<string, 'direct' | 'mse' | 'ffmpeg' | 'hls'>,
+		codec: null as CodecPicker | null,
 		subtitleTracks: [] as {
 			language: string;
 			label: string | null;
@@ -244,6 +248,7 @@
 			quality: numberAttr(data.piviPlayerQuality),
 			qualityOptions: numberListAttr(data.piviPlayerQualityOptions),
 			qualityModes: jsonAttr(data.piviPlayerQualityModes, NO_PLAYER_PROGRESS.qualityModes),
+			codec: jsonAttr(data.piviPlayerCodec, NO_PLAYER_PROGRESS.codec),
 			subtitleTracks: jsonAttr(data.piviPlayerSubtitleTracks, NO_PLAYER_PROGRESS.subtitleTracks),
 			// Attributes can't hold null, so the player writes "" for subtitles off.
 			subtitleLanguage: data.piviPlayerSubtitleLanguage || null,
@@ -535,6 +540,9 @@
 				document.dispatchEvent(new CustomEvent(DOM_EVENTS.playerChatMode, { detail: { mode } }));
 			}
 		);
+		onNotification(connection, playerCodecNotification, playerCodecParamsSchema, ({ codec }) => {
+			document.dispatchEvent(new CustomEvent(DOM_EVENTS.playerCodec, { detail: { codec } }));
+		});
 		onNotification(
 			connection,
 			playerQualityNotification,

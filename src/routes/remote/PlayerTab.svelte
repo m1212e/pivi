@@ -2,6 +2,8 @@
 	import { fly } from 'svelte/transition';
 	import {
 		Captions,
+		Cpu,
+		Film,
 		Gauge,
 		Info,
 		Layers,
@@ -21,6 +23,7 @@
 	import Slider from '#lib/components/Slider.svelte';
 	import type { RemoteController } from '#lib/remote/remoteController.svelte';
 	import { CHAT_MODES, chatModeLabel, type ChatMode } from '#lib/playback/chatMode';
+	import { CODEC_CHOICES, codecLabel, type CodecChoice } from '#lib/playback/codecs';
 	import { isBehindLive, viewersLabel } from '#lib/playback/live';
 	import { formatTime } from '#lib/playback/time';
 
@@ -212,6 +215,34 @@
 				label={m.quality()}
 				option={qualityOption}
 			/>
+		</div>
+	{/if}
+
+	{#if tv.codec}
+		{@const codec = tv.codec}
+		<div
+			class="flex flex-col items-center gap-2"
+			in:fly|global={{ y: 24, duration: 400, delay: 230 }}
+		>
+			<span class="flex items-center gap-1.5 text-xs font-medium text-white/50">
+				<Film class="size-4" />
+				{m.codec()}
+			</span>
+			<Select
+				value={codec.choice}
+				onChange={remote.selectCodec}
+				options={CODEC_CHOICES}
+				label={m.codec()}
+			>
+				{#snippet option(choice: CodecChoice, onLight: boolean)}
+					<span>{codecLabel(choice, codec, m.codec_auto())}</span>
+					{#if choice !== 'auto' && codec.hardware.includes(choice)}
+						<span title={m.codec_hardware()}>
+							<Cpu class="size-4 {onLight ? 'text-emerald-600' : 'text-emerald-400'}" />
+						</span>
+					{/if}
+				{/snippet}
+			</Select>
 		</div>
 	{/if}
 

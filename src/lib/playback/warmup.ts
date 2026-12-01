@@ -1,6 +1,9 @@
 // Lets the root layout resolve a session while the stand-in for the player
 // shows, so the player itself mounts without waiting.
+import { browser } from '$app/env';
 import { client } from '#lib/api/rumbleClient/client';
+import { browserStorage } from '#lib/storage';
+import { startCodecs } from './preferences';
 import { screenStartHeight } from './quality';
 
 /**
@@ -10,8 +13,10 @@ import { screenStartHeight } from './quality';
  */
 export async function warmPlaybackSession(appId: string, sessionId: string): Promise<void> {
 	try {
+		const maxHeight = screenStartHeight();
+		const codecs = await startCodecs(browserStorage(browser), maxHeight);
 		await client.query.appPlaybackInfo({
-			__args: { appId, sessionId, maxHeight: screenStartHeight() },
+			__args: { appId, sessionId, maxHeight, codecs },
 			title: true
 		});
 	} catch {

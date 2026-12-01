@@ -94,7 +94,7 @@ export const GET: RequestHandler = async ({ params }) => {
 	// one extra resolveStreamCached entry (a real resolution, once) the first
 	// time a session's captions are actually turned on, cached for the same
 	// 5 minutes as every other quality tier's own entry after that.
-	const { app, stream } = await resolveStreamOrError(appId, sessionId, undefined);
+	const { app, stream } = await resolveStreamOrError(appId, sessionId, {});
 	const track = stream.subtitleTracks?.find((t) => t.language === language);
 	if (!track) error(404, `No subtitle track for language "${language}"`);
 
