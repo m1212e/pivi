@@ -160,13 +160,9 @@ function contentTypeFor(container: 'webm' | 'mp4'): string {
 export const GET: RequestHandler = async ({ params, url, request }) => {
 	const { appId, sessionId } = params;
 	// The quality cap matters here too: always resolving the true "best"
-	// stream, sometimes 4K/8K, gives ffmpeg far more bitrate to remux in real
-	// time than a live pipe can sustain.
-	const { app, stream: resolved } = await resolveStreamOrError(
-		appId,
-		sessionId,
-		streamChoiceFrom(url)
-	);
+	// stream, sometimes 4K/8K, gives ffmpeg more than a live remux sustains.
+	const choice = streamChoiceFrom(url);
+	const { app, stream: resolved } = await resolveStreamOrError(appId, sessionId, choice);
 	const { videoUrl, audioUrl, vcodec } = resolved;
 	// Played through src/routes/api/stream-hls only. Redirecting would hand the
 	// browser the raw playlist, and ffmpeg would fetch its segments itself.

@@ -23,7 +23,11 @@ function remember(list: Logged[], max: number, text: string) {
 
 function describe(value: unknown): string {
 	if (value instanceof Error) return value.stack ?? `${value.name}: ${value.message}`;
-	if (typeof value === 'string') return value;
+	return typeof value === 'string' ? value : serialize(value);
+}
+
+// Circular values can't be serialized.
+function serialize(value: unknown): string {
 	try {
 		return JSON.stringify(value);
 	} catch {

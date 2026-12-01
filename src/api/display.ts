@@ -24,19 +24,20 @@ async function offeredModes(): Promise<string[]> {
 	const connectors = (await readdir('/sys/class/drm').catch(() => [])).filter((name) =>
 		/^card\d+-/.test(name)
 	);
-	const modes = new Set<string>();
-	for (const name of connectors) {
-		const status = await readFile(`/sys/class/drm/${name}/status`, 'utf8').catch(() => '');
-		if (status.trim() !== 'connected') continue;
-		const list = await readFile(`/sys/class/drm/${name}/modes`, 'utf8').catch(() => '');
-		for (const mode of list.split('\n')) if (/^\d+x\d+$/.test(mode)) modes.add(mode);
-	}
+	const modes = new Set((await Promise.all(connectors.map(connectorModes))).flat());
 	const pixels = (mode: string) =>
 		mode
 			.split('x')
 			.map(Number)
 			.reduce((a, b) => a * b, 1);
 	return [...modes].sort((a, b) => pixels(b) - pixels(a));
+}
+
+async function connectorModes(name: string): Promise<string[]> {
+	const status = await readFile(`/sys/class/drm/${name}/status`, 'utf8').catch(() => '');
+	if (status.trim() !== 'connected') return [];
+	const list = await readFile(`/sys/class/drm/${name}/modes`, 'utf8').catch(() => '');
+	return list.split('\n').filter((mode) => /^\d+x\d+$/.test(mode));
 }
 
 async function storedMode(): Promise<string> {
@@ -46,17 +47,23 @@ async function storedMode(): Promise<string> {
 
 export async function displaySettings(): Promise<DisplaySettings> {
 	const [mode, modes] = await Promise.all([storedMode(), offeredModes()]);
-	return { supported: Boolean(MODE_FILE && SYSTEMCTL && KIOSK_UNIT), mode, modes };
+	return { supported: deviceTools() !== null, mode, modes };
 }
 
 /** Saves the mode and restarts the kiosk to apply it, which takes the screen away for a few seconds. */
 export async function setDisplayMode(mode: string): Promise<void> {
-	if (!MODE_FILE || !SYSTEMCTL || !KIOSK_UNIT) {
-		throw new Error('The display mode can only be changed on a pivi device');
-	}
-	const allowed =
-		mode === AUTO_MODE || mode === NATIVE_MODE || (await offeredModes()).includes(mode);
-	if (!allowed) throw new Error(`The TV doesn't offer ${mode}`);
-	await writeFile(MODE_FILE, `${mode}\n`);
-	await run(SYSTEMCTL, ['restart', '--no-block', KIOSK_UNIT]);
+	const tools = deviceTools();
+	if (!tools) throw new Error('The display mode can only be changed on a pivi device');
+	if (!(await isPickable(mode))) throw new Error(`The TV doesn't offer ${mode}`);
+	await writeFile(tools.modeFile, `${mode}\n`);
+	await run(tools.systemctl, ['restart', '--no-block', tools.kioskUnit]);
+}
+
+function deviceTools() {
+	if (!MODE_FILE || !SYSTEMCTL || !KIOSK_UNIT) return null;
+	return { modeFile: MODE_FILE, systemctl: SYSTEMCTL, kioskUnit: KIOSK_UNIT };
+}
+
+async function isPickable(mode: string): Promise<boolean> {
+	return [AUTO_MODE, NATIVE_MODE, ...(await offeredModes())].includes(mode);
 }

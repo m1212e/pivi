@@ -100,6 +100,11 @@ async function memory(): Promise<string> {
 // Throttling is the usual reason a Pi that should keep up doesn't: too hot,
 // or a weak power supply.
 async function clocksAndHeat(): Promise<string> {
+	const lines = await Promise.all([cpuClock(), temperatures(), underVoltage()]);
+	return lines.flat().join('\n');
+}
+
+async function cpuClock(): Promise<string> {
 	const cpufreq = '/sys/devices/system/cpu/cpu0/cpufreq';
 	const [current, max, governor, driver] = await Promise.all([
 		read(`${cpufreq}/scaling_cur_freq`),
@@ -107,27 +112,35 @@ async function clocksAndHeat(): Promise<string> {
 		read(`${cpufreq}/scaling_governor`),
 		read(`${cpufreq}/scaling_driver`)
 	]);
-	const lines = [
-		current
-			? `CPU clock: ${Number(current) / 1000} of ${Number(max) / 1000} MHz, ${governor} governor (${driver})`
-			: 'CPU clock: no cpufreq driver, the CPU runs at whatever the firmware set'
-	];
+	if (!current) return 'CPU clock: no cpufreq driver, the CPU runs at whatever the firmware set';
+	return `CPU clock: ${Number(current) / 1000} of ${Number(max) / 1000} MHz, ${governor} governor (${driver})`;
+}
 
+async function temperatures(): Promise<string[]> {
 	const zones = (await readdir('/sys/class/thermal').catch(() => [])).filter((name) =>
 		name.startsWith('thermal_zone')
 	);
-	for (const zone of zones) {
-		const temp = await read(`/sys/class/thermal/${zone}/temp`);
-		const type = await read(`/sys/class/thermal/${zone}/type`);
-		if (temp) lines.push(`${type ?? zone}: ${(Number(temp) / 1000).toFixed(1)} °C`);
-	}
+	const lines = await Promise.all(
+		zones.map(async (zone) => {
+			const [temp, type] = await Promise.all([
+				read(`/sys/class/thermal/${zone}/temp`),
+				read(`/sys/class/thermal/${zone}/type`)
+			]);
+			return temp ? [`${type ?? zone}: ${(Number(temp) / 1000).toFixed(1)} °C`] : [];
+		})
+	);
+	return lines.flat();
+}
 
-	// The Pi firmware's under-voltage flag, exposed by the raspberrypi-hwmon driver.
-	for (const hwmon of await readdir('/sys/class/hwmon').catch(() => [])) {
-		const alarm = await read(`/sys/class/hwmon/${hwmon}/in0_lcrit_alarm`);
-		if (alarm !== null) lines.push(`Under-voltage: ${alarm === '1' ? 'YES' : 'no'}`);
-	}
-	return lines.join('\n');
+// The Pi firmware's under-voltage flag, exposed by the raspberrypi-hwmon driver.
+async function underVoltage(): Promise<string[]> {
+	const hwmons = await readdir('/sys/class/hwmon').catch(() => []);
+	const alarms = await Promise.all(
+		hwmons.map((hwmon) => read(`/sys/class/hwmon/${hwmon}/in0_lcrit_alarm`))
+	);
+	return alarms
+		.filter((alarm) => alarm !== null)
+		.map((alarm) => `Under-voltage: ${alarm === '1' ? 'YES' : 'no'}`);
 }
 
 // What the TV told the device it can show. The mode actually in use is in the

@@ -32,10 +32,8 @@ async function everyCecAdapter(work: (cecCtl: string, device: string) => Promise
 	if (adapters.length === 0) throw new Error('No HDMI-CEC adapter found');
 
 	const results = await Promise.allSettled(adapters.map((name) => work(CEC_CTL, `/dev/${name}`)));
-	const failure = results.find((result) => result.status === 'rejected');
-	if (results.every((result) => result.status === 'rejected') && failure) {
-		throw failure.reason;
-	}
+	if (results.some((result) => result.status === 'fulfilled')) return;
+	throw (results[0] as PromiseRejectedResult).reason;
 }
 
 // A CEC message needs a logical address of its own to come from. Returns the
