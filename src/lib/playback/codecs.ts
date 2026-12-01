@@ -79,7 +79,7 @@ export function codecPreference(choice: CodecChoice, support: DecoderSupport): V
 }
 
 /** Display names, codec names aren't translated. */
-export const CODEC_NAMES: Record<VideoCodec, string> = {
+const CODEC_NAMES: Record<VideoCodec, string> = {
 	h264: 'H.264',
 	vp9: 'VP9',
 	av1: 'AV1',

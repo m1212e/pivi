@@ -11,8 +11,7 @@
 	import KeyboardTab from './KeyboardTab.svelte';
 	import LinkPrompt from './LinkPrompt.svelte';
 	import PlayerTab from './PlayerTab.svelte';
-	import PowerMenu from './PowerMenu.svelte';
-	import ReportSheet from './ReportSheet.svelte';
+	import RemoteMenu from './RemoteMenu.svelte';
 	import ProfilesTab from './ProfilesTab.svelte';
 	import RemoteHeader from './RemoteHeader.svelte';
 	import StatusScreen from './StatusScreen.svelte';
@@ -30,7 +29,8 @@
 
 	let pin = $state('');
 	let menuOpen = $state(false);
-	let reportOpen = $state(false);
+	// Nothing to toggle to while the TV sleeps, the page only offers waking it.
+	const showTrackpadToggle = $derived(tabs.required !== 'trackpad' && !remote.tv.sleeping);
 </script>
 
 <svelte:head>
@@ -93,7 +93,7 @@
 			{/if}
 		</main>
 
-		{#if tabs.required !== 'trackpad' && !remote.tv.sleeping}
+		{#if showTrackpadToggle}
 			<TrackpadToggle
 				target={tabs.toggleTarget}
 				keyboardInset={keyboardInset.value}
@@ -101,27 +101,7 @@
 			/>
 		{/if}
 
-		{#if menuOpen}
-			<PowerMenu
-				sleeping={remote.tv.sleeping}
-				onSleep={() => remote.power('sleep')}
-				onWake={() => remote.power('wake')}
-				onRestart={() => remote.power('restart')}
-				onReport={() => (reportOpen = true)}
-				onClose={() => (menuOpen = false)}
-			/>
-		{/if}
-
-		{#if reportOpen}
-			<ReportSheet
-				report={remote.report}
-				onCollect={remote.requestReport}
-				onClose={() => {
-					reportOpen = false;
-					remote.closeReport();
-				}}
-			/>
-		{/if}
+		<RemoteMenu {remote} bind:open={menuOpen} />
 
 		{#if remote.pendingLink}
 			<LinkPrompt url={remote.pendingLink} onDismiss={remote.dismissLink} />

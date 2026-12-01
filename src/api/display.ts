@@ -13,8 +13,8 @@ const SYSTEMCTL = process.env.PIVI_SYSTEMCTL;
 const KIOSK_UNIT = process.env.PIVI_KIOSK_UNIT;
 
 /** `auto` is 1080p up to the Pi 4 and the TV's own mode elsewhere, `native` always the TV's own. */
-export const AUTO_MODE = 'auto';
-export const NATIVE_MODE = 'native';
+const AUTO_MODE = 'auto';
+const NATIVE_MODE = 'native';
 
 export type DisplaySettings = { supported: boolean; mode: string; modes: string[] };
 

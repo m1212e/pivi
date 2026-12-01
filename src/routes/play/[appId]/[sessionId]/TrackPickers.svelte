@@ -1,7 +1,6 @@
 <script lang="ts">
 	import {
 		Captions,
-		Cpu,
 		Film,
 		Gauge,
 		Layers,
@@ -14,12 +13,8 @@
 	import * as m from '#lib/paraglide/messages';
 	import Select from '#lib/components/Select.svelte';
 	import { CHAT_MODES, chatModeLabel, type ChatMode } from '#lib/playback/chatMode';
-	import {
-		CODEC_CHOICES,
-		codecLabel,
-		type CodecChoice,
-		type CodecPicker
-	} from '#lib/playback/codecs';
+	import CodecSelect from '#lib/components/CodecSelect.svelte';
+	import type { CodecChoice, CodecPicker } from '#lib/playback/codecs';
 	import type { QualityMode, QualityOption } from '#lib/playback/quality';
 	import { subtitleOptions, type SubtitleTrack } from '#lib/playback/subtitles';
 
@@ -83,17 +78,6 @@
 	{/if}
 {/snippet}
 
-{#snippet codecOption(choice: CodecChoice, onLight: boolean)}
-	{#if codec}
-		<span>{codecLabel(choice, codec, m.codec_auto())}</span>
-		{#if choice !== 'auto' && codec.hardware.includes(choice)}
-			<span title={m.codec_hardware()}>
-				<Cpu class="size-4 {onLight ? 'text-emerald-600' : 'text-emerald-400'}" />
-			</span>
-		{/if}
-	{/if}
-{/snippet}
-
 {#snippet chatModeOption(mode: ChatMode)}
 	<span>{chatModeLabel(mode)}</span>
 {/snippet}
@@ -154,14 +138,7 @@
 				<Film class="size-4" />
 				{m.codec()}
 			</span>
-			<Select
-				value={codec.choice}
-				onChange={onCodec}
-				options={CODEC_CHOICES}
-				label={m.codec()}
-				disabled={locked}
-				option={codecOption}
-			/>
+			<CodecSelect picker={codec} onChange={onCodec} disabled={locked} />
 		</div>
 	{/if}
 
