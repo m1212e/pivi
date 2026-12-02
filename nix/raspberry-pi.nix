@@ -1,4 +1,4 @@
-nixos-hardware:
+nixos-raspberrypi:
 { lib, pkgs, ... }:
 
 # The Raspberry Pi image (flake.nix): nix/aarch64.nix on Raspberry Pi's own
@@ -12,13 +12,16 @@ nixos-hardware:
 # image only differs in its kernel. That is why the codec preference
 # (src/lib/playback/codecs.ts) asks apps for H.264.
 {
-  # bcm2711_defconfig, the 64-bit kernel Raspberry Pi OS boots the Pi 3, 4 and
-  # 5 with. Not in any binary cache, CI compiles it (.github/workflows/image.yml).
-  boot.kernelPackages = lib.mkForce (
-    pkgs.linuxPackagesFor (
-      pkgs.callPackage "${nixos-hardware}/raspberry-pi/common/kernel.nix" { rpiVersion = 4; }
-    )
-  );
+  # bcm2711, the 64-bit kernel Raspberry Pi OS boots the Pi 3, 4 and 5 with.
+  # nixos-raspberrypi builds it on their own nixpkgs and keeps the result in
+  # their binary cache, which CI downloads it from (.github/workflows/image.yml).
+  boot.kernelPackages = lib.mkForce nixos-raspberrypi.legacyPackages.aarch64-linux.linuxPackages_rpi4;
+
+  # nixpkgs reads these defaults off the kernel, which a kernel built on
+  # another nixpkgs may not carry. Raspberry Pi's builds its device trees and
+  # installs itself as `Image`, like every arm64 kernel.
+  hardware.deviceTree.enable = true;
+  system.boot.loader.kernelFile = "Image";
 
   # The firmware's own device tree matches this kernel, nix/aarch64.nix only
   # replaces it because mainline needs its own.

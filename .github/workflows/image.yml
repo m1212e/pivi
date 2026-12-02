@@ -48,12 +48,10 @@ jobs:
             runner: ubuntu-24.04-arm
             package: image
             timeout: 180
-          # Raspberry Pi's kernel is in no binary cache, so this one compiles
-          # it, which takes about an hour on the runner.
           - variant: raspberry-pi
             runner: ubuntu-24.04-arm
             package: image-raspberry-pi
-            timeout: 300
+            timeout: 180
           - variant: x86_64
             runner: ubuntu-latest
             package: image
@@ -79,8 +77,12 @@ jobs:
 
       - uses: cachix/install-nix-action@v31
         with:
+          # nixos-raspberrypi's cache has the raspberry-pi image's kernel,
+          # which no other cache does (nix/raspberry-pi.nix).
           extra_nix_config: |
             experimental-features = nix-command flakes
+            extra-substituters = https://nixos-raspberrypi.cachix.org
+            extra-trusted-public-keys = nixos-raspberrypi.cachix.org-1:4iMO9LXa8BqhU+Rpg6LQKiGa2lsNh/j2oiYLNOQ5sPI=
 
       # A release built from unpinned inputs isn't reproducible: rebuilding the
       # same tag later can produce a different system. This warns rather than

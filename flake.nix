@@ -7,6 +7,11 @@
     # Raspberry Pi board support, for the aarch64 image.
     nixos-hardware.url = "github:NixOS/nixos-hardware";
 
+    # Raspberry Pi's own kernel for the raspberry-pi image, prebuilt in their
+    # binary cache (nix/raspberry-pi.nix). Deliberately on its own nixpkgs:
+    # following ours would change the kernel's hash and miss that cache.
+    nixos-raspberrypi.url = "github:nvmd/nixos-raspberrypi";
+
     nixos-generators = {
       url = "github:nix-community/nixos-generators";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -18,6 +23,7 @@
       self,
       nixpkgs,
       nixos-hardware,
+      nixos-raspberrypi,
       nixos-generators,
     }:
     let
@@ -70,7 +76,7 @@
       appliances = {
         aarch64 = applianceSystem "aarch64" "aarch64" piModules;
         raspberry-pi = applianceSystem "raspberry-pi" "aarch64" (
-          piModules ++ [ (import ./nix/raspberry-pi.nix nixos-hardware) ]
+          piModules ++ [ (import ./nix/raspberry-pi.nix nixos-raspberrypi) ]
         );
         x86_64 = applianceSystem "x86_64" "x86_64" [ ./nix/x86_64.nix ];
       };
