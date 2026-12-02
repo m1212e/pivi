@@ -98,29 +98,17 @@ let
     mkdir -p $out/share/google/chrome
     ln -s ${widevineDir}/WidevineCdm $out/share/google/chrome/WidevineCdm
   '';
-  # Extra patches go into the browser derivation itself, which the wrapper only
-  # reaches through the scope it builds Chromium in. Any patch means compiling
-  # Chromium, nothing of it is in a binary cache then.
-  kioskChromium = pkgs.chromium.override (
-    {
-      enableWideVine = true;
-      widevine-cdm = widevineOnDevice;
-    }
-    // lib.optionalAttrs (cfg.kiosk.chromiumPatches != [ ]) {
-      newScope =
-        extra:
-        pkgs.newScope (
-          extra
-          // lib.optionalAttrs (extra ? mkChromiumDerivation) {
-            mkChromiumDerivation =
-              buildFun:
-              extra.mkChromiumDerivation (
-                base: buildFun base // { patches = base.patches ++ cfg.kiosk.chromiumPatches; }
-              );
-          }
-        );
-    }
-  );
+  # nixpkgs' Chromium, unless the configuration brings its own build, which
+  # then also takes care of Widevine itself.
+  nixpkgsChromium = cfg.kiosk.chromiumPackage == null;
+  kioskChromium =
+    if nixpkgsChromium then
+      pkgs.chromium.override {
+        enableWideVine = true;
+        widevine-cdm = widevineOnDevice;
+      }
+    else
+      cfg.kiosk.chromiumPackage;
 in
 {
   options.services.pivi = {
@@ -367,14 +355,14 @@ in
         '';
       };
 
-      chromiumPatches = lib.mkOption {
-        type = lib.types.listOf lib.types.path;
-        default = [ ];
-        example = lib.literalExpression "[ ./my-chromium.patch ]";
+      chromiumPackage = lib.mkOption {
+        type = lib.types.nullOr lib.types.package;
+        default = null;
         description = ''
-          Patches applied to the kiosk's Chromium. Anything here means
-          building Chromium from source, many hours even on a fast machine,
-          since no binary cache has the result.
+          A Chromium build for the kiosk instead of nixpkgs' own, run as its
+          `mainProgram`. It has to bring Widevine itself, the device only
+          fetches the CDM for nixpkgs' Chromium. The Raspberry Pi image uses
+          Raspberry Pi OS's build (nix/rpi-chromium.nix).
         '';
       };
 
@@ -767,6 +755,7 @@ in
     # endless retries.
     # enableWideVine marks Chromium unfree, though kioskChromium only holds a
     # symlink to the CDM.
+    # Not tied to chromiumPackage, which pkgs (and so this) would then depend on.
     nixpkgs.config = lib.mkIf cfg.kiosk.enable {
       allowUnfreePredicate =
         pkg:
@@ -776,7 +765,7 @@ in
         ];
     };
 
-    systemd.services.pivi-widevine = lib.mkIf cfg.kiosk.enable {
+    systemd.services.pivi-widevine = lib.mkIf (cfg.kiosk.enable && nixpkgsChromium) {
       description = "Install the Widevine CDM for DRM playback";
       wantedBy = [ "multi-user.target" ];
       wants = [ "network-online.target" ];

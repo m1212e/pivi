@@ -49,8 +49,7 @@ jobs:
             package: image
             timeout: 180
           # Raspberry Pi's kernel is in no binary cache, so this one compiles
-          # it, which takes about an hour on the runner. Its patched Chromium
-          # can't be compiled here at all, see "Check the patched Chromium".
+          # it, which takes about an hour on the runner.
           - variant: raspberry-pi
             runner: ubuntu-24.04-arm
             package: image-raspberry-pi
@@ -80,36 +79,8 @@ jobs:
 
       - uses: cachix/install-nix-action@v31
         with:
-          # pivi's own cache, the one devices update from (nix/image.nix). It
-          # holds what no runner can build in time, the Pi image's Chromium.
           extra_nix_config: |
             experimental-features = nix-command flakes
-            extra-substituters = https://pivi.cachix.org
-            extra-trusted-public-keys = pivi.cachix.org-1:5J+I/bJb4kFakhG6VWSv5ORvIpDsuIjW4R0yaSPJ9NU=
-
-      # Chromium with Raspberry Pi OS's patches (nix/chromium-v4l2) takes far
-      # longer to compile than the runner's six hours. It is built once per
-      # Chromium update on a bigger aarch64 machine and pushed to the cache:
-      #
-      #   nix build .#nixosConfigurations.raspberry-pi.config.services.cage.program
-      #   nix path-info -r ./result | cachix push pivi
-      #
-      # Without it the job stops here with that instruction instead of
-      # timing out hours later.
-      - name: Check the patched Chromium is in the cache
-        if: matrix.variant == 'raspberry-pi'
-        run: |
-          set -euo pipefail
-          kiosk=$(nix eval --raw .#nixosConfigurations.raspberry-pi.config.services.cage.program.drvPath)
-          # Captured first: with pipefail, grep -q quitting early would fail
-          # the pipeline and read as "nothing to build".
-          plan=$(nix build "$kiosk^*" --dry-run 2>&1)
-          to_build=$(sed -n '/will be built/,/will be fetched/p' <<<"$plan")
-          if grep -q 'chromium-unwrapped' <<<"$to_build"; then
-            echo "::error::The patched Chromium for this nixpkgs is not in pivi.cachix.org. Build and push it from an aarch64 machine: nix build .#nixosConfigurations.raspberry-pi.config.services.cage.program && nix path-info -r ./result | cachix push pivi"
-            exit 1
-          fi
-          echo "OK: the patched Chromium comes from the cache"
 
       # A release built from unpinned inputs isn't reproducible: rebuilding the
       # same tag later can produce a different system. This warns rather than
