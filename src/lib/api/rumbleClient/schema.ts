@@ -867,6 +867,14 @@ export const schema = {
 						args: []
 					},
 					{
+						name: 'muted',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'Boolean', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: []
+					},
+					{
 						name: 'outputs',
 						type: {
 							kind: 'NON_NULL',
@@ -885,6 +893,14 @@ export const schema = {
 						type: {
 							kind: 'NON_NULL',
 							ofType: { name: 'Boolean', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: []
+					},
+					{
+						name: 'volume',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'Float', kind: 'SCALAR', ofType: null, __proto__: null }
 						},
 						args: []
 					}
@@ -2702,6 +2718,22 @@ export const schema = {
 						]
 					},
 					{
+						name: 'setAudioMuted',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'Boolean', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: [
+							{
+								name: 'muted',
+								type: {
+									kind: 'NON_NULL',
+									ofType: { name: 'Boolean', kind: 'SCALAR', ofType: null, __proto__: null }
+								}
+							}
+						]
+					},
+					{
 						name: 'setAudioOutput',
 						type: {
 							kind: 'NON_NULL',
@@ -2713,6 +2745,22 @@ export const schema = {
 								type: {
 									kind: 'NON_NULL',
 									ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+								}
+							}
+						]
+					},
+					{
+						name: 'setAudioVolume',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'Boolean', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: [
+							{
+								name: 'volume',
+								type: {
+									kind: 'NON_NULL',
+									ofType: { name: 'Float', kind: 'SCALAR', ofType: null, __proto__: null }
 								}
 							}
 						]

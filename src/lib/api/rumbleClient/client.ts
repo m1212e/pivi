@@ -159,8 +159,10 @@ export type AudioOutput = {
 
 export type AudioSettings = {
 	current: String | null;
+	muted: Boolean;
 	outputs: () => AudioOutput[];
 	supported: Boolean;
+	volume: Float;
 };
 
 export type BandwidthSample = {
@@ -414,7 +416,9 @@ export type Mutation = {
 	setAppAutoUpdate: (p: { appId: String; autoUpdate: Boolean }) => Boolean;
 	setAppEnabled: (p: { appId: String; enabled: Boolean }) => Boolean;
 	setAppPermission: (p: { appId: String; granted: Boolean; permission: String }) => Boolean;
+	setAudioMuted: (p: { muted: Boolean }) => Boolean;
 	setAudioOutput: (p: { name: String }) => Boolean;
+	setAudioVolume: (p: { volume: Float }) => Boolean;
 	setDisplayMode: (p: { mode: String }) => Boolean;
 	setProfileLocale: (p: { locale: String }) => Boolean;
 	signOut: Boolean;

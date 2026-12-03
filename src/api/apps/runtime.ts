@@ -138,6 +138,9 @@ export type WatchdogSettings = {
 	// Share of its vCPUs an app may use, averaged over cpuWindowMs, while the
 	// host isn't asking it for anything.
 	cpuLimit: number;
+	// Starting up isn't idling: until the app first publishes something, or
+	// for this long, its CPU use doesn't count.
+	startupGraceMs: number;
 };
 
 /**
@@ -173,7 +176,9 @@ const DEFAULT_WATCHDOG: WatchdogSettings = {
 	...HOST_TIMEOUTS,
 	cpuSampleMs: 5_000,
 	cpuWindowMs: 60_000,
-	cpuLimit: 0.8
+	cpuLimit: 0.8,
+	// A Pi takes a while to start a Node app and fetch its first content.
+	startupGraceMs: 120_000
 };
 // How long a shutdown notification gets before the sandbox is killed anyway.
 const SHUTDOWN_GRACE_MS = 2_000;
@@ -515,15 +520,21 @@ export async function loadApp(options: LoadAppOptions): Promise<AppInstance> {
 	}
 
 	// Averages over a sliding window of vCPU time samples. Any request in flight
-	// restarts the window, since that work is the host's doing.
+	// restarts the window, since that work is the host's doing, and so does
+	// the app's startup.
 	function watchCpu() {
 		const share = (options.cpus ?? 1) * 1e6;
+		const activatedAt = Date.now();
+		const starting = () =>
+			!published.dashboard &&
+			published.screens.size === 0 &&
+			Date.now() - activatedAt < watchdog.startupGraceMs;
 		let samples: { at: number; cpuNs: number }[] = [];
 		cpuWatch = setInterval(async () => {
 			const cpuNs = await sandbox.cpuTimeNs();
 			if (cpuNs === undefined || disposing) return;
 			const at = Date.now();
-			if (inFlight > 0) {
+			if (inFlight > 0 || starting()) {
 				samples = [{ at, cpuNs }];
 				return;
 			}

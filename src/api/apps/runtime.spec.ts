@@ -139,10 +139,27 @@ describe('the app watchdog', () => {
 			granted: [],
 			start: sandbox.start,
 			onForcedStop,
-			watchdog: { cpuSampleMs: 10, cpuWindowMs: 60 }
+			// Past its startup, which it never ended by publishing anything.
+			watchdog: { cpuSampleMs: 10, cpuWindowMs: 60, startupGraceMs: 0 }
 		});
 		await vi.waitFor(() => expect(onForcedStop).toHaveBeenCalledWith('cpu'));
 		expect(sandbox.kill).toHaveBeenCalled();
+	});
+
+	it('lets a starting app use its vCPU', async () => {
+		const startedAt = Date.now();
+		const sandbox = fakeSandbox({ cpuTimeNs: () => (Date.now() - startedAt) * 1e6 });
+		const onForcedStop = vi.fn();
+		const app = await loadApp({
+			manifest: playbackApp,
+			granted: [],
+			start: sandbox.start,
+			onForcedStop,
+			watchdog: { cpuSampleMs: 10, cpuWindowMs: 60, startupGraceMs: 10_000 }
+		});
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		expect(onForcedStop).not.toHaveBeenCalled();
+		await app.dispose();
 	});
 
 	it('leaves an idle app alone', async () => {

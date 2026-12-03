@@ -574,25 +574,37 @@
 	{/if}
 {/snippet}
 
-<div class="flex flex-col gap-5 lg:flex-row lg:items-start lg:gap-8">
-	<div class="flex min-w-0 flex-col gap-5 lg:w-xl lg:shrink-0">
-		{#if busyLabel}
-			<p class="flex items-center gap-2 text-sm text-white/60" transition:fade={{ duration: 150 }}>
-				<LoaderCircle class="size-4 animate-spin" />
-				{busyLabel}
-			</p>
-		{/if}
-		{#if apps.error}
-			<p
-				class="rounded-2xl bg-red-500/15 px-4 py-3 text-sm text-red-200 ring-1 ring-red-400/30"
-				transition:fly={{ y: -8, duration: 250, easing: quintOut }}
-			>
-				{apps.error}
-			</p>
-		{/if}
+<!-- Installed apps first, they're what this is visited for most. Adding one
+     comes after, a suggestion in one press or any image by its name. -->
+<div class="flex max-w-5xl flex-col gap-8">
+	{#if busyLabel}
+		<p class="flex items-center gap-2 text-sm text-white/60" transition:fade={{ duration: 150 }}>
+			<LoaderCircle class="size-4 animate-spin" />
+			{busyLabel}
+		</p>
+	{/if}
+	{#if apps.error}
+		<p
+			class="rounded-2xl bg-red-500/15 px-4 py-3 text-sm text-red-200 ring-1 ring-red-400/30"
+			transition:fly={{ y: -8, duration: 250, easing: quintOut }}
+		>
+			{apps.error}
+		</p>
+	{/if}
 
+	<div class="flex min-w-0 flex-col gap-3">
+		{@render appList()}
+	</div>
+
+	<div class="grid items-start gap-8 border-t border-white/10 pt-6 xl:grid-cols-2">
+		{#if visibleSuggested.length > 0}
+			<div class="min-w-0">
+				{@render suggestedList()}
+			</div>
+		{/if}
 		{#key apps.preview ? 'preview' : 'form'}
 			<div
+				class="min-w-0"
 				in:fly={{ y: 12, duration: 250, delay: 120, easing: quintOut }}
 				out:fade={{ duration: 120 }}
 			>
@@ -604,14 +616,4 @@
 			</div>
 		{/key}
 	</div>
-
-	<div class="flex min-w-0 flex-1 flex-col gap-3">
-		{@render appList()}
-	</div>
-
-	{#if visibleSuggested.length > 0}
-		<div class="lg:w-72 lg:shrink-0">
-			{@render suggestedList()}
-		</div>
-	{/if}
 </div>

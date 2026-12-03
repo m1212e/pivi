@@ -1,9 +1,8 @@
 <script lang="ts">
-	// Install and manage apps (apps) from the TV itself, with nothing but the
-	// remote's gestures: move focus with the trackpad, press to select, and type
-	// into the focused field on the phone's keyboard. The same panel as the phone's
-	// own sheet, over the same shared state — an install started on one shows up on
-	// the other.
+	// The TV's settings: sound and display, apps, and the system itself, one
+	// section at a time next to a list of them. Everything works with nothing but
+	// the remote's gestures: move focus with the trackpad, press to select, and
+	// type into the focused field on the phone's keyboard.
 	import * as m from '#lib/paraglide/messages';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
@@ -17,7 +16,8 @@
 	import AudioSection from '#lib/components/AudioSection.svelte';
 	import TvPowerMenu from '#lib/components/TvPowerMenu.svelte';
 	import Button from '#lib/components/Button.svelte';
-	import { Power } from '@lucide/svelte';
+	import { LayoutGrid, Power, Settings2, Volume2, Wifi } from '@lucide/svelte';
+	import { ROUTES } from '#lib/routes';
 	import { getSystemUpdate } from '#lib/state/systemUpdate';
 	import { appsStateSchema, type AppsState } from '#lib/apps/management';
 	import type { PermissionKey } from '@pivi/sdk/manifest';
@@ -161,6 +161,18 @@
 	// Set when the home screen's update prompt sent the user here.
 	const updateAppId = page.url.searchParams.get('update');
 
+	const SECTIONS = [
+		{ id: 'sound', label: m.settings_sound, icon: Volume2 },
+		{ id: 'apps', label: m.settings_apps, icon: LayoutGrid },
+		{ id: 'system', label: m.settings_system, icon: Settings2 }
+	] as const;
+	type Section = (typeof SECTIONS)[number]['id'];
+	// An app's update prompt on the home screen links here to approve it.
+	const requested = page.url.searchParams.get('section');
+	let section = $state<Section>(
+		updateAppId ? 'apps' : (SECTIONS.find((entry) => entry.id === requested)?.id ?? 'sound')
+	);
+
 	onMount(() => {
 		// The tile's dot can come from the registry alone, before anything was
 		// pulled, so there is nothing to approve yet until a check fetches it.
@@ -199,40 +211,65 @@
 	};
 </script>
 
-<svelte:head><title>{m.apps_page_title()}</title></svelte:head>
+<svelte:head><title>{m.settings_title()}</title></svelte:head>
 
-<div class="flex min-h-screen flex-col gap-6 bg-slate-950 px-8 py-10 text-white sm:px-12">
-	<div class="flex items-start justify-between gap-4">
-		<h1 class="text-2xl font-semibold">{m.apps_page_title()}</h1>
-		<Button onclick={() => (powerMenuOpen = true)}>
-			<Power class="size-4" />
-			{m.power_menu()}
-		</Button>
+<div class="flex min-h-screen flex-col gap-8 bg-slate-950 px-8 py-10 text-white sm:px-12">
+	<h1 class="text-2xl font-semibold">{m.settings_title()}</h1>
+
+	<div class="flex items-start gap-10">
+		<nav class="flex w-60 shrink-0 flex-col gap-1" aria-label={m.settings_title()}>
+			{#each SECTIONS as entry (entry.id)}
+				<Button variant="nav" selected={section === entry.id} onclick={() => (section = entry.id)}>
+					<entry.icon class="size-5" />
+					{entry.label()}
+				</Button>
+			{/each}
+			<!-- Its own page, with the wifi list and the network's details. -->
+			<Button variant="nav" href={ROUTES.wifi}>
+				<Wifi class="size-5" />
+				{m.settings_network()}
+			</Button>
+		</nav>
+
+		<div class="flex min-w-0 flex-1 flex-col gap-6">
+			{#if section === 'sound'}
+				<AudioSection />
+				<DisplaySection />
+			{:else if section === 'apps'}
+				{#if refusal}
+					<p
+						class="rounded-2xl bg-red-500/15 px-4 py-3 text-sm text-red-200 ring-1 ring-red-400/30"
+					>
+						{refusal}
+					</p>
+				{/if}
+				{#if sandboxProblem}
+					<p
+						class="max-w-3xl rounded-2xl bg-amber-500/15 px-4 py-3 text-sm text-amber-200 ring-1 ring-amber-300/30"
+					>
+						{(SANDBOX_PROBLEMS[sandboxProblem] ?? m.apps_sandbox_no_runtime)()}
+					</p>
+				{/if}
+				<AppManagerPanel apps={managed} {actions} {suggested} expand={updateAppId} />
+			{:else}
+				{#if systemUpdate}
+					<SystemUpdateSection initial={systemUpdate} />
+				{/if}
+				<section
+					class="flex max-w-xl flex-col gap-4 rounded-3xl bg-white/8 p-6 ring-1 ring-white/15"
+				>
+					<div>
+						<h2 class="text-lg font-semibold">{m.power_menu()}</h2>
+						<p class="text-sm text-white/60">{m.settings_power_description()}</p>
+					</div>
+					<Button size="md" class="self-start" onclick={() => (powerMenuOpen = true)}>
+						<Power class="size-5" />
+						{m.power_menu()}
+					</Button>
+				</section>
+			{/if}
+		</div>
 	</div>
-
-	{#if refusal}
-		<p class="rounded-2xl bg-red-500/15 px-4 py-3 text-sm text-red-200 ring-1 ring-red-400/30">
-			{refusal}
-		</p>
-	{/if}
-
-	{#if sandboxProblem}
-		<p
-			class="max-w-3xl rounded-2xl bg-amber-500/15 px-4 py-3 text-sm text-amber-200 ring-1 ring-amber-300/30"
-		>
-			{(SANDBOX_PROBLEMS[sandboxProblem] ?? m.apps_sandbox_no_runtime)()}
-		</p>
-	{/if}
-
-	{#if systemUpdate}
-		<SystemUpdateSection initial={systemUpdate} />
-	{/if}
-
-	<DisplaySection />
-
-	<AudioSection />
-
-	<AppManagerPanel apps={managed} {actions} {suggested} expand={updateAppId} />
 </div>
 
 {#if powerMenuOpen}
