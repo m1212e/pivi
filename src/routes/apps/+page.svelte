@@ -14,9 +14,10 @@
 	import AppManagerPanel, { type AppActions } from '#lib/components/AppManagerPanel.svelte';
 	import SystemUpdateSection from '#lib/components/SystemUpdateSection.svelte';
 	import DisplaySection from '#lib/components/DisplaySection.svelte';
-	import PowerDialog from '#lib/components/PowerDialog.svelte';
+	import AudioSection from '#lib/components/AudioSection.svelte';
+	import TvPowerMenu from '#lib/components/TvPowerMenu.svelte';
 	import Button from '#lib/components/Button.svelte';
-	import { Power, RotateCcw } from '@lucide/svelte';
+	import { Power } from '@lucide/svelte';
 	import { getSystemUpdate } from '#lib/state/systemUpdate';
 	import { appsStateSchema, type AppsState } from '#lib/apps/management';
 	import type { PermissionKey } from '@pivi/sdk/manifest';
@@ -151,22 +152,7 @@
 		})
 		.catch(() => {});
 
-	let power = $state<{
-		kind: 'off' | 'restart';
-		poweringOff: boolean;
-		error: string | null;
-	} | null>(null);
-
-	function confirmPower() {
-		if (!power) return;
-		const { kind } = power;
-		power = { kind, poweringOff: true, error: null };
-		const request = kind === 'off' ? client.mutate.powerOffDevice() : client.mutate.rebootDevice();
-		request.catch((err: unknown) => {
-			const fallback = kind === 'off' ? m.power_off_failed() : m.restart_failed();
-			power = { kind, poweringOff: false, error: graphQLErrorMessage(err, fallback) };
-		});
-	}
+	let powerMenuOpen = $state(false);
 
 	// A mutation can be refused outright (no paired phone connected); anything that
 	// goes wrong while the work runs arrives through the shared state instead.
@@ -218,16 +204,10 @@
 <div class="flex min-h-screen flex-col gap-6 bg-slate-950 px-8 py-10 text-white sm:px-12">
 	<div class="flex items-start justify-between gap-4">
 		<h1 class="text-2xl font-semibold">{m.apps_page_title()}</h1>
-		<div class="flex gap-3">
-			<Button onclick={() => (power = { kind: 'restart', poweringOff: false, error: null })}>
-				<RotateCcw class="size-4" />
-				{m.restart_open()}
-			</Button>
-			<Button onclick={() => (power = { kind: 'off', poweringOff: false, error: null })}>
-				<Power class="size-4" />
-				{m.power_off_open()}
-			</Button>
-		</div>
+		<Button onclick={() => (powerMenuOpen = true)}>
+			<Power class="size-4" />
+			{m.power_menu()}
+		</Button>
 	</div>
 
 	{#if refusal}
@@ -250,15 +230,11 @@
 
 	<DisplaySection />
 
+	<AudioSection />
+
 	<AppManagerPanel apps={managed} {actions} {suggested} expand={updateAppId} />
 </div>
 
-{#if power}
-	<PowerDialog
-		kind={power.kind}
-		poweringOff={power.poweringOff}
-		error={power.error}
-		onConfirm={confirmPower}
-		onCancel={() => (power = null)}
-	/>
+{#if powerMenuOpen}
+	<TvPowerMenu onClose={() => (powerMenuOpen = false)} />
 {/if}

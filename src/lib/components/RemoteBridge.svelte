@@ -25,12 +25,6 @@
 		keyParamsSchema,
 		moveNotification,
 		moveParamsSchema,
-		pairingDecisionNotification,
-		pairingDecisionParamsSchema,
-		pairingRequestClosedNotification,
-		pairingRequestClosedParamsSchema,
-		pairingRequestNotification,
-		pairingRequestParamsSchema,
 		playerActionNotification,
 		playerActionParamsSchema,
 		playerChatModeNotification,
@@ -82,7 +76,6 @@
 	import { planMove } from '#lib/spatialNav';
 	import { isTextualInput, requestTextExit, setInputValue, submitInput } from '#lib/textEntry';
 	import { dismissKeyboard, keyboardVisible, osk } from '#lib/state/onscreenkeyboard.svelte';
-	import PairingApprovalDialog from './PairingApprovalDialog.svelte';
 
 	// Lives in the root layout and connects the TV page to the paired phone
 	// through the local relay. It turns the phone's gestures into focus moves,
@@ -90,8 +83,6 @@
 	// controls that apply.
 	let socket: WebSocket | undefined;
 	let connection: MessageConnection | undefined;
-	// New phones waiting for this TV to let them pair, oldest first.
-	let approvalRequests = $state<{ requestId: string; name: string }[]>([]);
 	let currentEl: HTMLElement | null = null;
 
 	// Fixed, as the remote has one finger and the id is never one the browser tracks.
@@ -587,7 +578,8 @@
 				toast.error(graphQLErrorMessage(err, fallback));
 			if (action === 'sleep') enterSleep().catch(failed(m.tv_off_failed()));
 			else if (action === 'wake') wake().catch(failed(m.tv_on_failed()));
-			else client.mutate.rebootDevice().catch(failed(m.restart_failed()));
+			else if (action === 'restart') client.mutate.rebootDevice().catch(failed(m.restart_failed()));
+			else client.mutate.powerOffDevice().catch(failed(m.power_off_failed()));
 		});
 		onNotification(
 			connection,
@@ -618,23 +610,6 @@
 			({ name }) => {
 				osk.phoneKeyboard = false;
 				showRemoteToast(() => toast(m.remote_disconnected_toast({ name }), toastOptions(Unplug)));
-			}
-		);
-		onNotification(
-			connection,
-			pairingRequestNotification,
-			pairingRequestParamsSchema,
-			(request) => {
-				if (approvalRequests.some((r) => r.requestId === request.requestId)) return;
-				approvalRequests = [...approvalRequests, request];
-			}
-		);
-		onNotification(
-			connection,
-			pairingRequestClosedNotification,
-			pairingRequestClosedParamsSchema,
-			({ requestId }) => {
-				approvalRequests = approvalRequests.filter((r) => r.requestId !== requestId);
 			}
 		);
 		connection.listen();
@@ -714,22 +689,4 @@
 		clearTimeout(remoteToastTimer);
 		remoteToastTimer = setTimeout(() => toast.dismiss(REMOTE_TOAST_ID), REMOTE_TOAST_MS);
 	}
-
-	function decidePairing(requestId: string, approved: boolean) {
-		approvalRequests = approvalRequests.filter((r) => r.requestId !== requestId);
-		if (connection) {
-			sendNotification(connection, pairingDecisionNotification, pairingDecisionParamsSchema, {
-				requestId,
-				approved
-			});
-		}
-	}
 </script>
-
-{#if approvalRequests[0]}
-	{@const request = approvalRequests[0]}
-	<PairingApprovalDialog
-		name={request.name}
-		onDecide={(approved) => decidePairing(request.requestId, approved)}
-	/>
-{/if}

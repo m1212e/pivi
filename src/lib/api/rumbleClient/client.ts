@@ -152,6 +152,23 @@ export type AppUpdateCheckSummary = {
 	pending: String[];
 };
 
+export type AudioOutput = {
+	description: String;
+	name: String;
+};
+
+export type AudioSettings = {
+	current: String | null;
+	outputs: () => AudioOutput[];
+	supported: Boolean;
+};
+
+export type BandwidthSample = {
+	at: Float;
+	rxBps: Float;
+	txBps: Float;
+};
+
 export type BigInt = unknown;
 
 export type BigIntWhereInputArgument = {
@@ -397,6 +414,7 @@ export type Mutation = {
 	setAppAutoUpdate: (p: { appId: String; autoUpdate: Boolean }) => Boolean;
 	setAppEnabled: (p: { appId: String; enabled: Boolean }) => Boolean;
 	setAppPermission: (p: { appId: String; granted: Boolean; permission: String }) => Boolean;
+	setAudioOutput: (p: { name: String }) => Boolean;
 	setDisplayMode: (p: { mode: String }) => Boolean;
 	setProfileLocale: (p: { locale: String }) => Boolean;
 	signOut: Boolean;
@@ -417,8 +435,29 @@ export type Network = {
 	wired: String;
 };
 
+export type NetworkInterface = {
+	addresses: String[];
+	kind: String;
+	mac: String | null;
+	name: String;
+	rxBytes: Float;
+	speedMbps: Int | null;
+	txBytes: Float;
+	up: Boolean;
+};
+
+export type NetworkStats = {
+	dns: String[];
+	gateway: String | null;
+	history: () => BandwidthSample[];
+	interfaces: () => NetworkInterface[];
+	wifi: () => WifiLink | null;
+};
+
 export type Pairing = {
 	pairingToken: String;
+	refreshEveryMs: Int;
+	refreshInMs: Int;
 	remoteUrl: String | null;
 };
 
@@ -445,9 +484,11 @@ export type Query = {
 	appScreen: (p: { appId: String; screenId: String }) => AppScreenData;
 	appSkipSegments: (p: { appId: String; sessionId: String }) => AppSkipSegment[];
 	apps: () => AppInfo[];
+	audioSettings: () => AudioSettings;
 	displaySettings: () => DisplaySettings;
 	me: () => User | null;
 	network: () => Network;
+	networkStats: () => NetworkStats;
 	pairing: () => Pairing;
 	phoneConnection: () => PhoneConnection;
 	sandboxSupport: () => SandboxSupport;
@@ -561,6 +602,15 @@ export type UserWhereInputArgument = {
 	pinHash?: StringWhereInputArgument | null | undefined;
 	updatedAt?: DateTimeWhereInputArgument | null | undefined;
 	username?: StringWhereInputArgument | null | undefined;
+};
+
+export type WifiLink = {
+	bitrateMbps: Int | null;
+	channel: Int | null;
+	frequencyMhz: Int | null;
+	security: String;
+	signal: Int;
+	ssid: String;
 };
 
 export type WifiManagement = {

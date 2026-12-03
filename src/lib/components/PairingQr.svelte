@@ -11,10 +11,15 @@
 	// The lazy import leaves the container empty for a beat, which would show
 	// as a blank white square without a placeholder.
 	let loaded = $state(false);
+	let qr = $state.raw<QRCodeStyling>();
+
+	// The pairing code is replaced every half minute, without remounting this.
+	$effect(() => {
+		qr?.update({ data: url });
+	});
 
 	onMount(() => {
 		let cancelled = false;
-		let qr: QRCodeStyling | undefined;
 
 		import('qr-code-styling').then(({ default: QRCodeStyling }) => {
 			if (cancelled) return;

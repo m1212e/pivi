@@ -64,7 +64,7 @@ vi.mock('../db', async () => {
 });
 
 const { startPairingRelay } = await import('./relay');
-const { createPairingToken, isPairingTokenValid } = await import('../pairing');
+const { createPairingToken, pairingTokenFor } = await import('../pairing');
 
 type Frame = Record<string, unknown>;
 
@@ -170,7 +170,7 @@ describe('the pairing relay', () => {
 		const response = await pair(client, token, generateIdentityKeypair(), 'guessed');
 		expect(response).toEqual({ type: 'pairError', message: expect.any(String) });
 		// A forged attempt must not burn the code the real phone is about to scan.
-		expect(isPairingTokenValid(token)).toBe(true);
+		expect(pairingTokenFor(pairingTokenId(token))).toBe(token);
 	});
 
 	it('pairs a phone that proves it scanned the code, once', async () => {
@@ -231,26 +231,16 @@ describe('the pairing relay', () => {
 		await nextWithMethod(tv, 'remote/remoteDisconnected');
 	});
 
-	it('asks the TV before pairing a second phone while one is connected', async () => {
+	it('pairs a second phone right away while one is connected', async () => {
 		const first = await connect();
 		await handshake(first, phoneId, phone, tvKey);
 		await nextWithMethod(tv, 'remote/remoteConnected');
 
-		const token = createPairingToken();
 		const newcomer = await connect();
-		const pending = pair(newcomer, token, generateIdentityKeypair());
-		expect(await pending).toEqual({ type: 'pairPending' });
+		const paired = await pair(newcomer, createPairingToken(), generateIdentityKeypair());
+		expect(paired).toMatchObject({ type: 'paired' });
 
-		const request = (await nextWithMethod(tv, 'remote/pairingRequest')) as {
-			params: { requestId: string };
-		};
-		tv.send({
-			jsonrpc: '2.0',
-			method: 'remote/pairingDecision',
-			params: { requestId: request.params.requestId, approved: false }
-		});
-		expect(await newcomer.next()).toMatchObject({ type: 'pairError', message: /declined/ });
-		await nextWithMethod(tv, 'remote/pairingRequestClosed');
+		newcomer.socket.close();
 		first.socket.close();
 		await nextWithMethod(tv, 'remote/remoteDisconnected');
 	});

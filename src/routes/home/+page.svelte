@@ -24,11 +24,11 @@
 	import { ambientMusic, toggleAmbientMusic } from '#lib/state/ambient.svelte';
 	import { lowPower, toggleLowPower } from '#lib/state/lowPower.svelte';
 	import { graphics } from '#lib/state/graphics.svelte';
-	import { enterSleep } from '#lib/state/sleep.svelte';
+	import TvPowerMenu from '#lib/components/TvPowerMenu.svelte';
 	import {
 		Cable,
 		Feather,
-		Moon,
+		Power,
 		Music,
 		Settings,
 		Sparkles,
@@ -39,7 +39,6 @@
 	import SystemUpdatePrompt from '#lib/components/SystemUpdatePrompt.svelte';
 	import { getSystemUpdate } from '#lib/state/systemUpdate';
 	import { graphQLErrorMessage } from '#lib/api/errors';
-	import { toast } from 'svelte-sonner';
 
 	// Every installed app, whatever it implements -- one that only provides
 	// a screen (or nothing but playback) still gets its tile in the apps row.
@@ -385,9 +384,7 @@
 		};
 	});
 
-	function goToSleep() {
-		enterSleep().catch((err: unknown) => toast.error(graphQLErrorMessage(err, m.tv_off_failed())));
-	}
+	let powerMenuOpen = $state(false);
 </script>
 
 <svelte:head><title>{m.app_title()}</title></svelte:head>
@@ -474,15 +471,6 @@
 					<Wifi class="size-5" />
 				{/if}
 			</a>
-			<button
-				type="button"
-				onclick={goToSleep}
-				aria-label={m.sleep()}
-				title={m.sleep()}
-				class="flex size-13 items-center justify-center rounded-full bg-white/12 text-white/90 shadow-lg ring-1 shadow-black/20 ring-white/25 backdrop-blur-2xl backdrop-saturate-150 focus:outline-none"
-			>
-				<Moon class="size-5" />
-			</button>
 			<LanguagePicker />
 			{#if graphics.software}
 				<a
@@ -495,6 +483,16 @@
 				</a>
 			{/if}
 		</div>
+		<!-- Apart from the rest, everything that turns things off is behind it. -->
+		<button
+			type="button"
+			onclick={() => (powerMenuOpen = true)}
+			aria-label={m.power_menu()}
+			title={m.power_menu()}
+			class="flex size-13 items-center justify-center rounded-full bg-white/12 text-white/90 shadow-lg ring-1 shadow-black/20 ring-white/25 backdrop-blur-2xl backdrop-saturate-150 focus:outline-none"
+		>
+			<Power class="size-5" />
+		</button>
 	</div>
 {/snippet}
 
@@ -571,4 +569,8 @@
 		onInstall={installSystemUpdate}
 		onLater={postponeSystemUpdate}
 	/>
+{/if}
+
+{#if powerMenuOpen}
+	<TvPowerMenu onClose={() => (powerMenuOpen = false)} />
 {/if}

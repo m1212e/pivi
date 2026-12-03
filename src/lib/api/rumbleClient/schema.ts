@@ -834,6 +834,94 @@ export const schema = {
 				],
 				interfaces: []
 			},
+			{
+				kind: 'OBJECT',
+				name: 'AudioOutput',
+				fields: [
+					{
+						name: 'description',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: []
+					},
+					{
+						name: 'name',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: []
+					}
+				],
+				interfaces: []
+			},
+			{
+				kind: 'OBJECT',
+				name: 'AudioSettings',
+				fields: [
+					{
+						name: 'current',
+						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
+						args: []
+					},
+					{
+						name: 'outputs',
+						type: {
+							kind: 'NON_NULL',
+							ofType: {
+								kind: 'LIST',
+								ofType: {
+									kind: 'NON_NULL',
+									ofType: { name: 'AudioOutput', kind: 'OBJECT', ofType: null, __proto__: null }
+								}
+							}
+						},
+						args: []
+					},
+					{
+						name: 'supported',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'Boolean', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: []
+					}
+				],
+				interfaces: []
+			},
+			{
+				kind: 'OBJECT',
+				name: 'BandwidthSample',
+				fields: [
+					{
+						name: 'at',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'Float', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: []
+					},
+					{
+						name: 'rxBps',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'Float', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: []
+					},
+					{
+						name: 'txBps',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'Float', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: []
+					}
+				],
+				interfaces: []
+			},
 			{ kind: 'SCALAR', name: 'BigInt' },
 			{
 				kind: 'INPUT_OBJECT',
@@ -2614,6 +2702,22 @@ export const schema = {
 						]
 					},
 					{
+						name: 'setAudioOutput',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'Boolean', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: [
+							{
+								name: 'name',
+								type: {
+									kind: 'NON_NULL',
+									ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+								}
+							}
+						]
+					},
+					{
 						name: 'setDisplayMode',
 						type: {
 							kind: 'NON_NULL',
@@ -2760,6 +2864,141 @@ export const schema = {
 			},
 			{
 				kind: 'OBJECT',
+				name: 'NetworkInterface',
+				fields: [
+					{
+						name: 'addresses',
+						type: {
+							kind: 'NON_NULL',
+							ofType: {
+								kind: 'LIST',
+								ofType: {
+									kind: 'NON_NULL',
+									ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+								}
+							}
+						},
+						args: []
+					},
+					{
+						name: 'kind',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: []
+					},
+					{
+						name: 'mac',
+						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
+						args: []
+					},
+					{
+						name: 'name',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: []
+					},
+					{
+						name: 'rxBytes',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'Float', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: []
+					},
+					{
+						name: 'speedMbps',
+						type: { kind: 'SCALAR', name: 'Int', ofType: null, __proto__: null },
+						args: []
+					},
+					{
+						name: 'txBytes',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'Float', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: []
+					},
+					{
+						name: 'up',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'Boolean', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: []
+					}
+				],
+				interfaces: []
+			},
+			{
+				kind: 'OBJECT',
+				name: 'NetworkStats',
+				fields: [
+					{
+						name: 'dns',
+						type: {
+							kind: 'NON_NULL',
+							ofType: {
+								kind: 'LIST',
+								ofType: {
+									kind: 'NON_NULL',
+									ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+								}
+							}
+						},
+						args: []
+					},
+					{
+						name: 'gateway',
+						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
+						args: []
+					},
+					{
+						name: 'history',
+						type: {
+							kind: 'NON_NULL',
+							ofType: {
+								kind: 'LIST',
+								ofType: {
+									kind: 'NON_NULL',
+									ofType: { name: 'BandwidthSample', kind: 'OBJECT', ofType: null, __proto__: null }
+								}
+							}
+						},
+						args: []
+					},
+					{
+						name: 'interfaces',
+						type: {
+							kind: 'NON_NULL',
+							ofType: {
+								kind: 'LIST',
+								ofType: {
+									kind: 'NON_NULL',
+									ofType: {
+										name: 'NetworkInterface',
+										kind: 'OBJECT',
+										ofType: null,
+										__proto__: null
+									}
+								}
+							}
+						},
+						args: []
+					},
+					{
+						name: 'wifi',
+						type: { kind: 'OBJECT', name: 'WifiLink', ofType: null, __proto__: null },
+						args: []
+					}
+				],
+				interfaces: []
+			},
+			{
+				kind: 'OBJECT',
 				name: 'Pairing',
 				fields: [
 					{
@@ -2767,6 +3006,22 @@ export const schema = {
 						type: {
 							kind: 'NON_NULL',
 							ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: []
+					},
+					{
+						name: 'refreshEveryMs',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'Int', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: []
+					},
+					{
+						name: 'refreshInMs',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'Int', kind: 'SCALAR', ofType: null, __proto__: null }
 						},
 						args: []
 					},
@@ -2997,6 +3252,14 @@ export const schema = {
 						args: []
 					},
 					{
+						name: 'audioSettings',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'AudioSettings', kind: 'OBJECT', ofType: null, __proto__: null }
+						},
+						args: []
+					},
+					{
 						name: 'displaySettings',
 						type: {
 							kind: 'NON_NULL',
@@ -3014,6 +3277,14 @@ export const schema = {
 						type: {
 							kind: 'NON_NULL',
 							ofType: { name: 'Network', kind: 'OBJECT', ofType: null, __proto__: null }
+						},
+						args: []
+					},
+					{
+						name: 'networkStats',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'NetworkStats', kind: 'OBJECT', ofType: null, __proto__: null }
 						},
 						args: []
 					},
@@ -3805,6 +4076,52 @@ export const schema = {
 						defaultValue: void 0
 					}
 				]
+			},
+			{
+				kind: 'OBJECT',
+				name: 'WifiLink',
+				fields: [
+					{
+						name: 'bitrateMbps',
+						type: { kind: 'SCALAR', name: 'Int', ofType: null, __proto__: null },
+						args: []
+					},
+					{
+						name: 'channel',
+						type: { kind: 'SCALAR', name: 'Int', ofType: null, __proto__: null },
+						args: []
+					},
+					{
+						name: 'frequencyMhz',
+						type: { kind: 'SCALAR', name: 'Int', ofType: null, __proto__: null },
+						args: []
+					},
+					{
+						name: 'security',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: []
+					},
+					{
+						name: 'signal',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'Int', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: []
+					},
+					{
+						name: 'ssid',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: []
+					}
+				],
+				interfaces: []
 			},
 			{
 				kind: 'OBJECT',

@@ -40,11 +40,7 @@ const pairSuccessSchema = z.object({
 });
 export type PairSuccess = z.infer<typeof pairSuccessSchema>;
 
-// Another phone is connected, so the relay is waiting for the TV to allow this one.
-const pairPendingSchema = z.object({ type: z.literal('pairPending') });
-export type PairPending = z.infer<typeof pairPendingSchema>;
-
-// Expired or already used token, or declined on the TV. The message ends up on the phone as is.
+// Expired or already used token. The message ends up on the phone as is.
 const pairErrorSchema = z.object({ type: z.literal('pairError'), message: z.string() });
 export type PairError = z.infer<typeof pairErrorSchema>;
 
@@ -103,7 +99,6 @@ export type PhoneToRelay = z.infer<typeof phoneToRelaySchema>;
 
 export const relayToPhoneSchema = z.union([
 	pairSuccessSchema,
-	pairPendingSchema,
 	pairErrorSchema,
 	challengeSchema,
 	readySchema,

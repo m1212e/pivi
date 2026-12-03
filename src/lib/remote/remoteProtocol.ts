@@ -120,9 +120,12 @@ export const playerVolumeNotification = new NotificationType<
 	z.infer<typeof playerVolumeParamsSchema>
 >('remote/playerVolume');
 
-// The phone's power menu. `wake` also turns the TV on over HDMI-CEC, which
-// is how a TV switched off by its own remote comes back too.
-export const powerParamsSchema = z.object({ action: z.enum(['sleep', 'wake', 'restart']) });
+// The power menu (#lib/components/PowerMenu.svelte), the same on the phone
+// and the TV. `wake` also turns the TV on over HDMI-CEC.
+export const powerParamsSchema = z.object({
+	action: z.enum(['sleep', 'wake', 'restart', 'poweroff'])
+});
+export type PowerAction = z.infer<typeof powerParamsSchema>['action'];
 export const powerNotification = new NotificationType<z.infer<typeof powerParamsSchema>>(
 	'remote/power'
 );
@@ -272,27 +275,6 @@ export const remoteConnectedNotification = new NotificationType<
 export const remoteDisconnectedNotification = new NotificationType<
 	z.infer<typeof remoteDeviceParamsSchema>
 >('remote/remoteDisconnected');
-
-// A new phone asking to pair while another is connected. The relay waits for
-// the TV's answer, see relay.ts's requestApproval.
-export const pairingRequestParamsSchema = z.object({ requestId: z.string(), name: z.string() });
-export const pairingRequestNotification = new NotificationType<
-	z.infer<typeof pairingRequestParamsSchema>
->('remote/pairingRequest');
-// The request was answered, timed out or the phone gave up, so the TV closes its prompt.
-export const pairingRequestClosedParamsSchema = z.object({ requestId: z.string() });
-export const pairingRequestClosedNotification = new NotificationType<
-	z.infer<typeof pairingRequestClosedParamsSchema>
->('remote/pairingRequestClosed');
-// TV -> relay only. The relay consumes it instead of forwarding it, so a
-// phone never sees or sends one.
-export const pairingDecisionParamsSchema = z.object({
-	requestId: z.string(),
-	approved: z.boolean()
-});
-export const pairingDecisionNotification = new NotificationType<
-	z.infer<typeof pairingDecisionParamsSchema>
->('remote/pairingDecision');
 
 /**
  * The only links the phone opens. Checked by the openUrlOnPhone mutation, by

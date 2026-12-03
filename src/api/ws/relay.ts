@@ -35,17 +35,12 @@ import {
 	type Encrypted,
 	type HelloRequest,
 	type PairError,
-	type PairPending,
 	type PairRequest,
 	type PairSuccess,
 	type PhoneToRelay,
 	type Ready
 } from '#lib/remote/protocol';
 import {
-	pairingDecisionNotification,
-	pairingDecisionParamsSchema,
-	pairingRequestClosedNotification,
-	pairingRequestNotification,
 	remoteConnectedNotification,
 	remoteDisconnectedNotification
 } from '#lib/remote/remoteProtocol';
@@ -67,9 +62,6 @@ import {
 // Stops half finished handshakes from holding a socket open forever.
 const HANDSHAKE_TIMEOUT_MS = 10_000;
 
-// How long a pairing phone waits for the TV to allow it.
-const APPROVAL_TIMEOUT_MS = 60_000;
-
 // ws accepts 100 MiB frames by default, far beyond any state push, and an
 // unauthenticated socket shouldn't get to make the server buffer that much.
 const MAX_FRAME_BYTES = 4 << 20;
@@ -88,8 +80,6 @@ type ConnState =
 			transcript: Uint8Array;
 			relayEphemeralSecretKey: Uint8Array;
 	  }
-	// Waiting on the TV's approval, nothing the phone sends is expected.
-	| { role: 'pairing' }
 	| { role: 'tv' }
 	| {
 			role: 'phone';
@@ -199,71 +189,6 @@ export function hasConnectedPhone(): boolean {
 	return phoneSocketsWithKeys().length > 0;
 }
 
-type PendingApproval = { name: string; decide: (approved: boolean) => void };
-
-// Pairing requests the TV hasn't answered yet, by request id. Survives HMR
-// like `connections`.
-declare global {
-	var __piviPendingApprovals: Map<string, PendingApproval> | undefined;
-}
-const pendingApprovals = (globalThis.__piviPendingApprovals ??= new Map<string, PendingApproval>());
-
-function sendToTvs(method: string, params: unknown) {
-	for (const tv of tvSockets()) send(tv, { jsonrpc: '2.0', method, params });
-}
-
-// The QR code alone is enough while nobody is using the TV, since the new
-// phone is then the only input there is. Once a paired phone is connected,
-// whoever holds it decides, so a code photographed off the screen isn't
-// enough to take over a TV someone is watching.
-function requestApproval(socket: WebSocket, name: string): Promise<boolean> {
-	const requestId = crypto.randomUUID();
-	send(socket, { type: 'pairPending' } satisfies PairPending);
-
-	return new Promise((resolve) => {
-		const decide = (approved: boolean) => {
-			if (!pendingApprovals.delete(requestId)) return;
-			clearTimeout(timer);
-			socket.off('close', onClose);
-			sendToTvs(pairingRequestClosedNotification.method, { requestId });
-			resolve(approved);
-		};
-		const onClose = () => decide(false);
-		const timer = setTimeout(() => decide(false), APPROVAL_TIMEOUT_MS);
-		socket.once('close', onClose);
-		pendingApprovals.set(requestId, { name, decide });
-		sendToTvs(pairingRequestNotification.method, { requestId, name });
-	});
-}
-
-// A TV tab that (re)connects mid request still gets to show the prompt.
-function announcePendingApprovals(tv: WebSocket) {
-	for (const [requestId, { name }] of pendingApprovals) {
-		send(tv, {
-			jsonrpc: '2.0',
-			method: pairingRequestNotification.method,
-			params: { requestId, name }
-		});
-	}
-}
-
-// True when `raw` was the TV answering a pairing request. It's consumed here,
-// so it never reaches a phone.
-function handlePairingDecision(raw: string): boolean {
-	if (!raw.includes(pairingDecisionNotification.method)) return false;
-	let message: unknown;
-	try {
-		message = JSON.parse(raw);
-	} catch {
-		return false;
-	}
-	const { method, params } = (message ?? {}) as { method?: unknown; params?: unknown };
-	if (method !== pairingDecisionNotification.method) return false;
-	const parsed = pairingDecisionParamsSchema.safeParse(params);
-	if (parsed.success) pendingApprovals.get(parsed.data.requestId)?.decide(parsed.data.approved);
-	return true;
-}
-
 // First contact from a new phone: trades proof of the QR code's token for a
 // device id and the TV's public key, so the phone can verify the relay from
 // then on.
@@ -282,8 +207,8 @@ async function handlePairRequest(
 		constantTimeEqual(proof, pairRequestProof(token, devicePublicKey));
 	// Claimed before the first await, so two phones racing with the same
 	// token can't both get through.
-	const expiresAt = proven ? consumePairingToken(token) : undefined;
-	if (!token || !devicePublicKey || expiresAt === undefined) {
+	const consumed = proven ? consumePairingToken(token) : undefined;
+	if (!token || !devicePublicKey || consumed === undefined) {
 		fail(socket, {
 			type: 'pairError',
 			message: 'Pairing code expired or already used'
@@ -291,20 +216,9 @@ async function handlePairRequest(
 		return;
 	}
 
+	// No approval from an already connected phone: every paired phone drives
+	// the TV at once, their input simply merges.
 	const name = deriveDeviceName(userAgent);
-	if (hasConnectedPhone()) {
-		// The prompt can take longer than the handshake timeout allows.
-		clearHandshakeTimeout(socket);
-		connections.set(socket, { role: 'pairing' });
-		const approved = await requestApproval(socket, name);
-		if (!approved) {
-			fail(socket, {
-				type: 'pairError',
-				message: 'Pairing was declined on the TV'
-			} satisfies PairError);
-			return;
-		}
-	}
 
 	let row;
 	let tvIdentity;
@@ -316,7 +230,7 @@ async function handlePairRequest(
 			.returning();
 	} catch (error) {
 		// A transient failure shouldn't burn the still displayed QR code.
-		restorePairingToken(token, expiresAt);
+		restorePairingToken(consumed);
 		throw error;
 	}
 
@@ -546,10 +460,6 @@ function routeFrame(
 	userAgent: string | undefined
 ): void | Promise<void> {
 	if (state.role === 'phone') return onPhoneFrame(socket, state, raw);
-	if (state.role === 'pairing') {
-		fail(socket, { type: 'authError', message: 'Unexpected message' } satisfies AuthError);
-		return;
-	}
 	if (state.role === 'unauth') return onHandshakeFrame(socket, raw, remoteAddress, userAgent);
 	return onChallengeFrame(socket, state, raw);
 }
@@ -611,7 +521,6 @@ function acceptTvHello(socket: WebSocket, remoteAddress: string | undefined) {
 	}
 	clearHandshakeTimeout(socket);
 	connections.set(socket, { role: 'tv' });
-	announcePendingApprovals(socket);
 }
 
 async function onChallengeFrame(
@@ -638,7 +547,6 @@ function broadcastToTvs(raw: string, except?: WebSocket) {
 // TV traffic is plaintext on the loopback socket, so it is encrypted per phone
 // here, and also copied to any other TV.
 function relayFromTv(sender: WebSocket, raw: string) {
-	if (handlePairingDecision(raw)) return;
 	broadcastToTvs(raw, sender);
 	sendEncrypted(raw);
 }

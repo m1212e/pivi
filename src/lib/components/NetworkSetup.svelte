@@ -4,19 +4,21 @@
 	// into the remote. Two QRs since the pairing URL only works after joining.
 	import { EthernetPort } from '@lucide/svelte';
 	import PairingQr from './PairingQr.svelte';
+	import PairingCode from './PairingCode.svelte';
+	import type { PairingCode as Pairing } from '#lib/state/pairing.svelte';
 	import * as m from '#lib/paraglide/messages';
 
 	let {
 		hotspotSsid,
 		hotspotPassword,
 		hotspotError,
-		remoteUrl,
+		pairing,
 		wired
 	}: {
 		hotspotSsid: string;
 		hotspotPassword: string | null;
 		hotspotError: string | null;
-		remoteUrl: string | null;
+		pairing: Pairing;
 		/** 'absent' | 'unplugged' | 'connecting' | 'connected', see WiredState in #api/wifi. */
 		wired: string;
 	} = $props();
@@ -71,8 +73,8 @@
 		<div
 			class="flex w-80 flex-col items-center gap-4 rounded-3xl bg-white/12 px-6 py-6 shadow-lg ring-1 shadow-black/20 ring-white/25 backdrop-blur-2xl backdrop-saturate-150"
 		>
-			{#if remoteUrl}
-				<PairingQr url={remoteUrl} size={176} />
+			{#if pairing.remoteUrl}
+				<PairingCode code={pairing} size={176} />
 			{:else if hotspotError}
 				<!-- Nobody can SSH into a fresh device, so the TV is the only place
 				     NetworkManager's reason can be read. Retried in the background

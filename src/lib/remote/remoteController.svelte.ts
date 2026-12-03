@@ -38,6 +38,7 @@ import {
 	playerVolumeParamsSchema,
 	powerNotification,
 	powerParamsSchema,
+	type PowerAction,
 	reportNotification,
 	reportParamsSchema,
 	requestReportNotification,
@@ -65,10 +66,9 @@ import { connectRemoteSession, type RemoteSession } from './session';
 /** The TV's last pushed screen state, also typed into the remote page's tab components. */
 export type TvState = z.infer<typeof stateParamsSchema>;
 type PlayerAction = z.infer<typeof playerActionParamsSchema>['action'];
-type PowerAction = z.infer<typeof powerParamsSchema>['action'];
 /** A problem report the phone asked the TV for, `text` once it arrived. */
 export type ReportRequest = { status: 'collecting' } | { status: 'ready'; text: string };
-type RemotePhase = 'connecting' | 'awaiting-approval' | 'not-paired' | 'error' | 'ready';
+type RemotePhase = 'connecting' | 'not-paired' | 'error' | 'ready';
 
 // Shown until the TV's first push arrives, so the UI renders without null checks.
 const INITIAL_TV_STATE: TvState = {
@@ -231,9 +231,6 @@ export function createRemoteController() {
 					connected = false;
 					session = undefined;
 					if (!cancelled && everConnected) reconnector.lost();
-				},
-				onAwaitingApproval: () => {
-					if (!cancelled) phase = 'awaiting-approval';
 				}
 			})
 				.then((result) => {

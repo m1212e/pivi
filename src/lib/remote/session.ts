@@ -60,8 +60,6 @@ export type RemoteSession = {
 export type RemoteSessionCallbacks = {
 	onMessage: (message: Record<string, unknown>) => void;
 	onClose: () => void;
-	// Pairing is on hold until someone allows this phone on the TV.
-	onAwaitingApproval: () => void;
 };
 
 // The stored credentials no longer match the TV, in practice because its
@@ -90,8 +88,7 @@ async function reconnectOrClearStale(
 async function establishKeys(
 	initialSocket: WebSocket,
 	credentials: DeviceCredentials | null,
-	token: string | null,
-	onAwaitingApproval: () => void
+	token: string | null
 ): Promise<{ socket: WebSocket; keys: SessionKeys } | null> {
 	let socket = initialSocket;
 
@@ -110,7 +107,7 @@ async function establishKeys(
 		socket = await openSocket();
 	}
 
-	const paired = await pair(socket, token!, onAwaitingApproval);
+	const paired = await pair(socket, token!);
 	await setDeviceCredentials(paired);
 	return { socket, keys: await reconnect(socket, paired) };
 }
@@ -150,12 +147,7 @@ export async function connectRemoteSession(
 	const credentials = await getDeviceCredentials();
 	if (!credentials && !token) return null;
 
-	const established = await establishKeys(
-		await openSocket(),
-		credentials,
-		token,
-		callbacks.onAwaitingApproval
-	);
+	const established = await establishKeys(await openSocket(), credentials, token);
 	if (!established) return null;
 	const { socket, keys } = established;
 	const { c2sKey, s2cKey } = keys;
@@ -178,11 +170,7 @@ export async function connectRemoteSession(
 
 // Trades proof of the QR token for a permanent device identity, first visit
 // only. Stores nothing itself, the caller persists the credentials.
-async function pair(
-	socket: WebSocket,
-	token: string,
-	onAwaitingApproval: () => void
-): Promise<DeviceCredentials> {
+async function pair(socket: WebSocket, token: string): Promise<DeviceCredentials> {
 	const identity = generateIdentityKeypair();
 	sendJson(socket, {
 		type: 'pair',
@@ -192,11 +180,7 @@ async function pair(
 		proof: toBase64Url(pairRequestProof(token, identity.publicKey))
 	});
 
-	let response = await nextMessage(socket);
-	if (response.type === 'pairPending') {
-		onAwaitingApproval();
-		response = await nextMessage(socket);
-	}
+	const response = await nextMessage(socket);
 	if (response.type === 'pairError') throw new Error(response.message);
 	if (response.type !== 'paired') throw new Error('Unexpected response to pairing request');
 

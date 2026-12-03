@@ -4,6 +4,10 @@
 	import { page } from '$app/state';
 	import { client } from '#lib/api/rumbleClient/client';
 	import { stopSubscription } from '#lib/api/subscription';
+	import { freshQuery } from '#lib/api/freshQuery';
+	import { graphQLErrorMessage } from '#lib/api/errors';
+	import { pollEvery } from '#lib/poll';
+	import Button from '#lib/components/Button.svelte';
 	import LoadingSpinner from '#lib/components/LoadingSpinner.svelte';
 	import UiNodeRenderer from '#lib/components/apps/UiNodeRenderer.svelte';
 	import type { UiNode } from '@pivi/sdk/ui';
@@ -83,6 +87,47 @@
 		);
 		return () => stopSubscription(subscription);
 	});
+
+	// While nothing shows, the screen is also asked for directly. A live query
+	// drops errors, so an app that fails to start would otherwise spin forever,
+	// and a missed push is caught up with too.
+	const CHECK_MS = 3_000;
+	// Longer than a cold start on a Pi, past it the page says something's off.
+	const SLOW_MS = 30_000;
+	let startError = $state<string | null>(null);
+	let slow = $state(false);
+	let attempt = $state(0);
+
+	async function checkScreen(id: string) {
+		try {
+			return {
+				json: (await freshQuery.appScreen({ __args: { appId, screenId: id }, json: true }))?.json
+			};
+		} catch (error) {
+			return { error };
+		}
+	}
+
+	$effect(() => {
+		if (!app?.features.includes('screen') || !screenId || screen) return;
+		void attempt;
+		const id = screenId;
+		startError = null;
+		slow = false;
+		const slowTimer = setTimeout(() => (slow = true), SLOW_MS);
+		const stop = pollEvery(
+			CHECK_MS,
+			() => checkScreen(id),
+			(result) => {
+				if ('error' in result) startError = graphQLErrorMessage(result.error, m.app_start_failed());
+				else if (result.json) untrack(() => showScreen(JSON.parse(result.json!) as UiNode));
+			}
+		);
+		return () => {
+			clearTimeout(slowTimer);
+			stop();
+		};
+	});
 </script>
 
 <svelte:head><title>{app?.name ?? appId}</title></svelte:head>
@@ -113,8 +158,15 @@
 		<p class="text-white/50">{m.app_not_found()}</p>
 	{:else if screen}
 		<UiNodeRenderer node={screen} {onEvent} {appId} />
+	{:else if startError}
+		<div class="flex flex-col items-start gap-4">
+			<p class="rounded-2xl bg-red-500/15 px-4 py-3 text-sm text-red-200 ring-1 ring-red-400/30">
+				{startError}
+			</p>
+			<Button onclick={() => attempt++}>{m.app_start_retry()}</Button>
+		</div>
 	{:else if app.features.includes('screen')}
-		<LoadingSpinner />
+		<LoadingSpinner label={slow ? m.app_starting_slow({ name: app.name }) : undefined} />
 	{:else}
 		<p class="text-white/50">{m.app_no_screen()}</p>
 	{/if}

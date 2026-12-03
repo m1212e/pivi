@@ -7,28 +7,18 @@
 	import { client } from '#lib/api/rumbleClient/client';
 	import { freshQuery } from '#lib/api/freshQuery';
 	import { stopSubscription } from '#lib/api/subscription';
-	import { getPairing } from '#lib/state/pairing.svelte';
+	import { createPairingCode } from '#lib/state/pairing.svelte';
 	import { pollEvery } from '#lib/poll';
-	import PairingQr from './PairingQr.svelte';
+	import PairingCode from './PairingCode.svelte';
 
 	let { hidden }: { hidden: boolean } = $props();
 
-	let remoteUrl = $state<string | null>(null);
+	const pairing = createPairingCode(null);
 	let phoneConnected = $state(true);
 
-	// The pairing token is refreshed since the overlay can outlive it. The phone
-	// state is polled on top of the subscription because a dead stream never
-	// reconnects, and the TV may run for days without a reload.
+	// The phone state is polled on top of the subscription because a dead
+	// stream never reconnects, and the TV may run for days without a reload.
 	onMount(() => {
-		let cancelled = false;
-		getPairing()
-			.then((pairing) => {
-				if (!cancelled) remoteUrl = pairing.remoteUrl;
-			})
-			.catch(() => {});
-		const stopPairingPoll = pollEvery(60_000, getPairing, (pairing) => {
-			remoteUrl = pairing.remoteUrl;
-		});
 		const stopPhonePoll = pollEvery(
 			60_000,
 			() => freshQuery.phoneConnection({ connected: true }),
@@ -44,23 +34,23 @@
 			});
 
 		return () => {
-			cancelled = true;
-			stopPairingPoll();
 			stopPhonePoll();
 			stopSubscription(subscription);
 		};
 	});
 
-	const visible = $derived(!hidden && !phoneConnected && !!remoteUrl);
+	const visible = $derived(!hidden && !phoneConnected && !!pairing.remoteUrl);
 </script>
 
+<!-- Below the top bars, whose right end holds the home screen's power button
+     and the settings' power menu. -->
 {#if visible}
 	<div
-		class="fixed top-6 right-8 z-40 rounded-3xl bg-white/12 p-3 shadow-lg ring-1 shadow-black/20 ring-white/25 backdrop-blur-2xl backdrop-saturate-150 sm:right-12"
+		class="fixed top-24 right-8 z-40 rounded-3xl bg-white/12 p-3 shadow-lg ring-1 shadow-black/20 ring-white/25 backdrop-blur-2xl backdrop-saturate-150 sm:right-12"
 		transition:fade={{ duration: 400 }}
 	>
 		<div style:view-transition-name="pairing-qr">
-			<PairingQr url={remoteUrl!} size={220} />
+			<PairingCode code={pairing} size={220} />
 		</div>
 	</div>
 {/if}

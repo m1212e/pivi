@@ -11,13 +11,13 @@
 	import { ROUTES, loginHref, wifiSetupHref } from '#lib/routes';
 	import { page } from '$app/state';
 	import { profileGradient } from '#lib/profileColor';
-	import PairingQr from '#lib/components/PairingQr.svelte';
+	import PairingCode from '#lib/components/PairingCode.svelte';
 	import LanguagePicker from '#lib/components/LanguagePicker.svelte';
 	import NetworkSetup from '#lib/components/NetworkSetup.svelte';
 	import { client } from '#lib/api/rumbleClient/client';
 	import { freshQuery } from '#lib/api/freshQuery';
 	import { stopSubscription } from '#lib/api/subscription';
-	import { getPairing } from '#lib/state/pairing.svelte';
+	import { createPairingCode, getPairing } from '#lib/state/pairing.svelte';
 	import { getNetworkStatus } from '#lib/state/network.svelte';
 	import { pollEvery } from '#lib/poll';
 	import * as m from '#lib/paraglide/messages';
@@ -38,15 +38,8 @@
 	// already do.
 	const signedOutProfileId = page.url.searchParams.get('from');
 
-	// The QR code embeds a short-lived pairing token, so if this idle screen
-	// sits open long enough for it to expire, refresh it before that happens
-	// rather than leaving a dead code on screen.
-	let pairing = $state(await getPairing());
-	$effect(() =>
-		pollEvery(60_000, getPairing, (next) => {
-			pairing = next;
-		})
-	);
+	const initialPairing = await getPairing();
+	const pairing = createPairingCode(initialPairing);
 
 	// Polled far more often than the pairing token, because this is what
 	// notices the phone finishing a join: the setup screen should disappear on
@@ -103,7 +96,7 @@
 		hotspotSsid={network.hotspotSsid}
 		hotspotPassword={network.hotspotPassword}
 		hotspotError={network.hotspotError}
-		remoteUrl={pairing.remoteUrl}
+		{pairing}
 		wired={network.wired}
 	/>
 {/if}
@@ -174,7 +167,7 @@
 			     profile avatars below -- safe to name statically rather than
 			     needing +layout.svelte to pick it out dynamically. -->
 			<div style:view-transition-name="pairing-qr">
-				<PairingQr url={pairing.remoteUrl} size={192} />
+				<PairingCode code={pairing} size={192} />
 			</div>
 			<div class="max-w-56 text-sm text-white/60">
 				<p class="font-medium text-white/90">{m.scan_with_phone()}</p>

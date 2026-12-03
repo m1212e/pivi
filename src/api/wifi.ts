@@ -280,6 +280,52 @@ export async function scanNetworks(): Promise<WifiNetwork[]> {
 	return strongestPerSsid(parsed);
 }
 
+/** The wifi network this device is on, with how well it hears it. */
+export type WifiLink = {
+	ssid: string;
+	/** 0..100, as NetworkManager reports it. */
+	signal: number;
+	frequencyMhz: number | null;
+	channel: number | null;
+	bitrateMbps: number | null;
+	security: WifiSecurity;
+};
+
+/**
+ * The network page's wifi details. Null when not on wifi. Reads NetworkManager's
+ * cached list, a fresh scan would take seconds on every refresh.
+ */
+export async function activeWifiLink(): Promise<WifiLink | null> {
+	const stdout = await nmcli(
+		'-f',
+		'ACTIVE,SSID,SIGNAL,FREQ,CHAN,RATE,SECURITY',
+		'device',
+		'wifi',
+		'list',
+		'--rescan',
+		'no',
+		...interfaceArgs()
+	);
+	const active = nonEmptyLines(stdout)
+		.map(splitTerse)
+		.find(([inUse, ssid]) => inUse === 'yes' && !!ssid);
+	return active ? parseWifiLink(active) : null;
+}
+
+// "5180 MHz", "65 Mbit/s"
+const leadingNumber = (text = '') => Number.parseInt(text, 10) || null;
+
+function parseWifiLink([, ssid = '', signal, freq, chan, rate, security = '']: string[]): WifiLink {
+	return {
+		ssid,
+		signal: Number(signal) || 0,
+		frequencyMhz: leadingNumber(freq),
+		channel: leadingNumber(chan),
+		bitrateMbps: leadingNumber(rate),
+		security: parseSecurity(security)
+	};
+}
+
 /**
  * Raise the provisioning AP so a phone can reach the TV with no network. Reuses
  * one named profile, so calling it repeatedly is safe.

@@ -4,14 +4,13 @@
 	import { page } from '$app/state';
 	import { profileGradient } from '#lib/profileColor';
 	import PinPad from '#lib/components/PinPad.svelte';
-	import PairingQr from '#lib/components/PairingQr.svelte';
+	import PairingCode from '#lib/components/PairingCode.svelte';
 	import { client } from '#lib/api/rumbleClient/client';
 	import { getLocale } from '#lib/paraglide/runtime';
 	import { resetClientState } from '#lib/api/client';
 	import { goto } from '$app/navigation';
 	import { graphQLErrorMessage } from '#lib/api/errors';
-	import { getPairing } from '#lib/state/pairing.svelte';
-	import { pollEvery } from '#lib/poll';
+	import { createPairingCode, getPairing } from '#lib/state/pairing.svelte';
 	import * as m from '#lib/paraglide/messages';
 	import { PIN_LENGTH } from '#lib/pinRules';
 	import { ROUTES } from '#lib/routes';
@@ -30,12 +29,8 @@
 	// Same idea as the picker's own pairing card (see '/'): lets someone
 	// still scan to pair even if they navigated here before ever pairing a
 	// phone, rather than only offering that on the screen before this one.
-	let pairing = $state(await getPairing());
-	$effect(() =>
-		pollEvery(60_000, getPairing, (next) => {
-			pairing = next;
-		})
-	);
+	const initialPairing = await getPairing();
+	const pairing = createPairingCode(initialPairing);
 
 	const label = $derived(profile?.username ?? m.unknown_profile());
 
@@ -100,7 +95,7 @@
 				class="flex items-center gap-5 rounded-3xl bg-white/12 px-6 py-5 shadow-lg ring-1 shadow-black/20 ring-white/25 backdrop-blur-2xl backdrop-saturate-150"
 			>
 				<div style:view-transition-name="pairing-qr">
-					<PairingQr url={pairing.remoteUrl} size={192} />
+					<PairingCode code={pairing} size={192} />
 				</div>
 				<div class="max-w-56 text-sm text-white/60">
 					<p class="font-medium text-white/90">{m.scan_with_phone()}</p>

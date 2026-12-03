@@ -22,6 +22,11 @@ let
   hotspotAddress = "10.42.0.1";
   captivePortal = cfg.wifi.provisioning && cfg.wifi.interface != null;
 
+  # PipeWire runs system wide (see services.pipewire below), so the kiosk's
+  # browser and pivi's audio settings reach the same daemon over these.
+  pulseServer = "unix:/run/pulse/native";
+  pipewireRuntimeDir = "/run/pipewire";
+
   # The display mode picked in the app settings (src/api/display.ts). Outside
   # the state dir, which the kiosk user can't read.
   displayDir = "/var/lib/pivi-display";
@@ -400,7 +405,8 @@ in
     users.users.pivi = {
       isSystemUser = true;
       # The sandbox runs plugins as KVM guests, which needs /dev/kvm.
-      extraGroups = [ "kvm" ];
+      # pipewire for the audio output setting.
+      extraGroups = [ "kvm" ] ++ lib.optional cfg.kiosk.enable "pipewire";
       group = "pivi";
       home = cfg.stateDir;
     };
@@ -560,6 +566,8 @@ in
         PIVI_KIOSK_USER = cfg.kiosk.user;
         PIVI_KIOSK_UNIT = "cage-tty1.service";
         PIVI_DISPLAY_MODE_FILE = displayModeFile;
+        PIVI_PACTL = "${pkgs.pulseaudio}/bin/pactl";
+        PULSE_SERVER = pulseServer;
       }
       // lib.optionalAttrs cfg.wifi.provisioning {
         # Pinned rather than found on PATH: the unit's PATH is minimal, and a
@@ -626,6 +634,9 @@ in
       environment = {
         XCURSOR_THEME = "pivi-hidden";
         XCURSOR_PATH = "${hiddenCursorTheme}/share/icons";
+        # Where the browser finds the system wide sound server.
+        PULSE_SERVER = pulseServer;
+        PIPEWIRE_RUNTIME_DIR = pipewireRuntimeDir;
       };
       program =
         let
@@ -862,15 +873,58 @@ in
     users.users.${cfg.kiosk.user} = lib.mkIf cfg.kiosk.enable {
       isNormalUser = true;
       group = cfg.kiosk.user;
-      # video/render for GPU access, audio for HDMI sound.
+      # video/render for GPU access, pipewire to play sound.
       extraGroups = [
         "video"
         "render"
-        "audio"
+        "pipewire"
       ];
     };
     users.groups.${cfg.kiosk.user} = lib.mkIf cfg.kiosk.enable { };
 
     hardware.graphics.enable = lib.mkIf cfg.kiosk.enable true;
+
+    # Sound goes through PipeWire rather than straight to ALSA. ALSA's first
+    # card on a Pi is the headphone jack, not the TV, and its HDMI output only
+    # takes a format browsers don't produce, which PipeWire converts to.
+    # System wide, since the kiosk user plays and the pivi user picks the
+    # output (src/api/audio.ts).
+    services.pipewire = lib.mkIf cfg.kiosk.enable {
+      enable = true;
+      systemWide = true;
+      alsa.enable = true;
+      pulse.enable = true;
+      wireplumber.enable = true;
+      # "All outputs": one sink that plays to every other one at once. Highest
+      # priority, so it's the default until someone picks a single device in
+      # the settings, and nothing has to guess which output the TV is on.
+      extraConfig.pipewire."60-pivi-all-outputs" = {
+        "context.modules" = [
+          {
+            name = "libpipewire-module-combine-stream";
+            args = {
+              "combine.mode" = "sink";
+              "node.name" = "pivi_all_outputs";
+              "node.description" = "All outputs";
+              "combine.latency-compensate" = false;
+              "combine.props" = {
+                "audio.position" = [
+                  "FL"
+                  "FR"
+                ];
+                "priority.session" = 3000;
+                "priority.driver" = 3000;
+              };
+              "stream.rules" = [
+                {
+                  matches = [ { "media.class" = "Audio/Sink"; } ];
+                  actions.create-stream = { };
+                }
+              ];
+            };
+          }
+        ];
+      };
+    };
   };
 }

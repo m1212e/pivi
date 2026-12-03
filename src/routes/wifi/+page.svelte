@@ -11,6 +11,7 @@
 	import { graphQLErrorMessage } from '#lib/api/errors';
 	import { client } from '#lib/api/rumbleClient/client';
 	import { stopSubscription } from '#lib/api/subscription';
+	import NetworkDetails from '#lib/components/NetworkDetails.svelte';
 	import WifiManagerPanel from '#lib/components/WifiManagerPanel.svelte';
 	import { wifiManagementSchema, type WifiManagementState } from '#lib/wifi/management';
 	import { wifiStatusIcon, wifiStatusLabel } from '#lib/wifi/status';
@@ -66,6 +67,9 @@
 			const next = value && toState(value);
 			if (next) managed = next;
 		});
+		// The list is only worth reading fresh. A scan someone else started is
+		// still running and already brings new results.
+		if (!managed.scanning) scan();
 		return () => stopSubscription(subscription);
 	});
 
@@ -114,7 +118,12 @@
 		</p>
 	{/if}
 
-	<div class="max-w-xl">
-		<WifiManagerPanel wifi={managed} onScan={scan} onConnect={connect} />
+	<div class="flex flex-wrap items-start gap-6">
+		<div class="w-full max-w-xl">
+			<WifiManagerPanel wifi={managed} onScan={scan} onConnect={connect} />
+		</div>
+		<div class="w-full max-w-2xl">
+			<NetworkDetails />
+		</div>
 	</div>
 </div>

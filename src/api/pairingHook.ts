@@ -1,7 +1,7 @@
 import type { Handle } from '@sveltejs/kit/hooks';
 import { REMOTE_PREFIX, isRemotePath } from '#lib/routes';
 import { getLanAddressOrHostname } from './lan';
-import { createPairingToken, isPairingTokenValid, PAIRING_TOKEN_TTL_MS } from './pairing';
+import { createPairingToken, pairingTokenRefreshIn, PAIRING_TOKEN_TTL_MS } from './pairing';
 
 const PAIRING_COOKIE = 'pairing_token';
 
@@ -16,10 +16,10 @@ export const handlePairing: Handle = ({ event, resolve }) => {
 	if (isRemotePath(event.url.pathname)) return resolve(event);
 
 	let pairingToken = event.cookies.get(PAIRING_COOKIE);
-	// The cookie can outlive the token's server-side TTL (idle screen, dev
-	// server restart wiping the in-memory token map, etc.) — re-mint rather
-	// than keep handing out a token the server no longer recognizes.
-	if (!pairingToken || !isPairingTokenValid(pairingToken)) {
+	// Re-minted when it's due for the TV's regular refresh, and whenever the
+	// server no longer knows it (used up, expired, a restart wiping the
+	// in-memory token map).
+	if (!pairingToken || pairingTokenRefreshIn(pairingToken) === 0) {
 		pairingToken = createPairingToken();
 		event.cookies.set(PAIRING_COOKIE, pairingToken, {
 			path: '/',

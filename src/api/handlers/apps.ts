@@ -15,7 +15,7 @@ import {
 } from '../apps/events';
 import { getApp, getStartedApps, holdApp, refreshDashboards } from '../apps/manager';
 import { dbAppStore } from '../apps/store';
-import { appPubSub } from '../apps/pubsub';
+import { appPubSub, withInitialEvent } from '../apps/pubsub';
 import { hasAvailableUpdate } from '../apps/updateAvailability';
 import { releaseWhenDone } from '../apps/usage';
 import { lastUsedByApp, markAppUsed, sortByLastUsed } from '../apps/appUsage';
@@ -205,7 +205,7 @@ schemaBuilder.subscriptionFields((t) => ({
 		// Subscribing is the home screen opening, the moment its cards should be fresh.
 		subscribe: () => {
 			void refreshDashboards();
-			return appPubSub.subscribe(ANY_DASHBOARD_EVENT);
+			return withInitialEvent(appPubSub.subscribe(ANY_DASHBOARD_EVENT), undefined);
 		},
 		resolve: resolveDashboards
 	}),
@@ -219,8 +219,10 @@ schemaBuilder.subscriptionFields((t) => ({
 			// Opening the screen is opening the app, see appUsage.ts.
 			if (ctx.user) void markAppUsed(ctx.user.id, args.appId);
 			// An open screen is the app in use, see usage.ts.
+			// Starting with an event, since a starting app publishes its first
+			// screen moments after the page's query found none.
 			return releaseWhenDone(
-				appPubSub.subscribe(`${args.appId}:screen:${args.screenId}`),
+				withInitialEvent(appPubSub.subscribe(`${args.appId}:screen:${args.screenId}`), undefined),
 				holdApp(args.appId)
 			);
 		},
