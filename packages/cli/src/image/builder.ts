@@ -74,6 +74,9 @@ export function buildImage(tool: Tool, args: BuildArgs) {
 
 export type Credentials = { username: string; password: string };
 
+// Past this, zstd got no smaller on the stock apps, only slower to publish.
+const ZSTD_LEVEL = 12;
+
 /** The `manifest push` arguments for one destination (docker://… or oci:…). */
 export function pushArguments(
 	name: string,
@@ -84,6 +87,14 @@ export function pushArguments(
 		'manifest',
 		'push',
 		'--all',
+		// zstd layers come out about a fifth smaller than the default gzip and
+		// unpack several times faster, both of which a Pi installing over wifi
+		// onto an SD card feels. pivi's sandbox runtime reads both.
+		'--compression-format',
+		'zstd',
+		'--compression-level',
+		String(ZSTD_LEVEL),
+		'--force-compression',
 		...(options.credentials
 			? ['--creds', `${options.credentials.username}:${options.credentials.password}`]
 			: []),

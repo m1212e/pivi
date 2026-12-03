@@ -49,6 +49,11 @@ describe('buildah arguments', () => {
 			'manifest',
 			'push',
 			'--all',
+			'--compression-format',
+			'zstd',
+			'--compression-level',
+			'12',
+			'--force-compression',
 			'n:1',
 			'docker://r/x:1'
 		]);
@@ -61,6 +66,11 @@ describe('buildah arguments', () => {
 			'manifest',
 			'push',
 			'--all',
+			'--compression-format',
+			'zstd',
+			'--compression-level',
+			'12',
+			'--force-compression',
 			'--creds',
 			'u:p',
 			'--tls-verify=false',
