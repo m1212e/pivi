@@ -5,7 +5,8 @@
 	// doesn't walk through a wall of buttons. Long lists go full screen.
 	import type { Snippet } from 'svelte';
 	import { fade, fly } from 'svelte/transition';
-	import { ChevronDown, ChevronUp, X } from '@lucide/svelte';
+	import { cubicOut } from 'svelte/easing';
+	import { ChevronDown, X } from '@lucide/svelte';
 
 	// A subtitle list can run into the dozens, too many for a small panel.
 	const FULL_SCREEN_THRESHOLD = 7;
@@ -62,6 +63,16 @@
 		expanded = false;
 	}
 
+	// Touch screens don't move focus when tapping empty space, so focusin alone
+	// never fires there. Click instead of pointerdown so scrolling doesn't close.
+	// Inside the full-screen overlay, only a tap on the backdrop counts.
+	function onDocumentClick(event: MouseEvent) {
+		const target = event.target as Element | null;
+		if (root && target && root.contains(target) && target.closest('button')) return;
+		if (root && target && root.contains(target) && !fullScreen) return;
+		expanded = false;
+	}
+
 	function onDocumentKeydown(event: KeyboardEvent) {
 		if (event.key === 'Escape') {
 			event.preventDefault();
@@ -73,7 +84,9 @@
 		if (!expanded) return;
 		document.addEventListener('focusin', onDocumentFocusIn);
 		document.addEventListener('keydown', onDocumentKeydown);
+		document.addEventListener('click', onDocumentClick);
 		return () => {
+			document.removeEventListener('click', onDocumentClick);
 			document.removeEventListener('focusin', onDocumentFocusIn);
 			document.removeEventListener('keydown', onDocumentKeydown);
 		};
@@ -92,6 +105,17 @@
 			triggerEl?.focus();
 		}
 	});
+
+	// Grows out of the trigger, so it slides from the side the trigger is on.
+	function pop(node: Element, { duration }: { duration: number }) {
+		const y = placement === 'above' ? 8 : -8;
+		return {
+			duration,
+			easing: cubicOut,
+			css: (t: number, u: number) =>
+				`opacity: ${t}; transform: translateY(${u * y}px) scale(${0.94 + 0.06 * t})`
+		};
+	}
 
 	// Full-screen options animate in as they scroll into view. A flat delay
 	// from opening would finish offscreen before the viewer ever got there.
@@ -243,9 +267,11 @@
 	<div
 		role="listbox"
 		aria-label={label}
-		class="absolute right-0 z-20 flex {placement === 'above'
-			? 'bottom-full mb-2'
-			: 'top-full mt-2'} max-h-[60vh] w-32 flex-col gap-1 overflow-y-auto rounded-2xl bg-white/12 p-1.5 shadow-lg ring-1 shadow-black/20 ring-white/20 backdrop-blur-2xl backdrop-saturate-150"
+		in:pop={{ duration: 200 }}
+		out:pop={{ duration: 120 }}
+		class="absolute z-20 flex {placement === 'above'
+			? 'right-0 bottom-full mb-2 origin-bottom-right'
+			: 'top-full left-0 mt-2 origin-top-left'} max-h-[60vh] w-max max-w-[min(20rem,80vw)] min-w-full flex-col gap-1 overflow-y-auto rounded-2xl bg-white/12 p-1.5 shadow-lg ring-1 shadow-black/20 ring-white/20 backdrop-blur-2xl backdrop-saturate-150"
 	>
 		{#each options as candidate, i (i)}
 			{@const selected = candidate === value}
@@ -255,7 +281,12 @@
 				aria-selected={selected}
 				onclick={() => choose(candidate)}
 				onfocus={scrollOptionIntoView}
-				class="flex items-center justify-between gap-2 rounded-full px-3 py-2 text-xs font-medium transition focus:outline-none {selected
+				in:fly|global={{
+					y: placement === 'above' ? 6 : -6,
+					duration: 220,
+					delay: Math.min(i * 25, 150)
+				}}
+				class="flex items-center justify-between gap-2 rounded-full px-3 py-2 text-left text-xs font-medium transition focus:outline-none {selected
 					? 'bg-white text-slate-950 shadow-lg'
 					: 'text-white/70 hover:bg-white/20'}"
 			>
@@ -265,7 +296,7 @@
 	</div>
 {/snippet}
 
-<div bind:this={root} class="relative">
+<div bind:this={root} class="relative w-fit">
 	<button
 		bind:this={triggerEl}
 		type="button"
@@ -276,12 +307,16 @@
 		aria-label={label}
 		class="flex w-32 items-center justify-between gap-2 rounded-full bg-white/12 px-3 py-2 text-xs font-medium text-white/70 shadow-lg ring-1 ring-white/20 backdrop-blur-2xl backdrop-saturate-150 transition hover:bg-white/20 focus:outline-none"
 	>
-		{@render option(value, false)}
-		{#if expanded}
-			<ChevronDown class="size-3.5 shrink-0 text-white/50" />
-		{:else}
-			<ChevronUp class="size-3.5 shrink-0 text-white/50" />
-		{/if}
+		<!-- Long labels would wrap the pill into a tall blob. The list shows them in full. -->
+		<span class="min-w-0 flex-1 truncate text-left">{@render option(value, false)}</span>
+		<!-- Points where the list will open, and flips while it is open. -->
+		<ChevronDown
+			class="size-3.5 shrink-0 text-white/50 transition-transform duration-200 {(placement ===
+				'above') !==
+			expanded
+				? 'rotate-180'
+				: ''}"
+		/>
 	</button>
 
 	{#if expanded && fullScreen}
