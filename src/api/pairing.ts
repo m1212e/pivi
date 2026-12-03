@@ -80,7 +80,7 @@ export function consumePairingToken(token: string): ConsumedToken | undefined {
 }
 
 /** What restorePairingToken needs to put a consumed token back as it was. */
-export type ConsumedToken = { token: string; createdAt: number; expiresAt: number };
+type ConsumedToken = { token: string; createdAt: number; expiresAt: number };
 
 /** Puts a consumed token back after a failure that wasn't the phone's fault. */
 export function restorePairingToken(consumed: ConsumedToken) {
