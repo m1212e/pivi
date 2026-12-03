@@ -24,11 +24,9 @@ export const GET: RequestHandler = async ({ params, url, request }) => {
 	const track = requireTrackName(params.track);
 	const target = await resolveTrack(appId, sessionId, track, streamChoiceFrom(url));
 
-	// Forwarded verbatim -- both the MSE pump's own range requests and
-	// Shaka's segment/index fetches ask for specific byte windows, not the
-	// whole file at once.
-	const range = request.headers.get('range');
-	const upstream = await target.fetch(range ? { headers: { range } } : {});
+	// Shaka asks for small segment ranges, which pass through as they are. A
+	// plain <video> asks for open-ended ones, which get split up upstream.
+	const upstream = await target.fetchRange(request.headers.get('range') ?? undefined);
 
 	return new Response(upstream.body, {
 		status: upstream.status,

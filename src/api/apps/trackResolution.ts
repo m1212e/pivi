@@ -5,6 +5,7 @@ import { getApp } from '#api/apps/manager';
 import { resolveStreamCached } from '#api/apps/streamCache';
 import { videoCodecSchema, type ResolvedStream, type VideoCodec } from '@pivi/sdk/protocol';
 import { fetchAppUrl, type AppFetchInit } from './appFetch';
+import { fetchAppUrlChunked } from './chunkedFetch';
 import type { AppInstance, StreamChoice } from './runtime';
 
 /**
@@ -57,17 +58,26 @@ export async function resolveStreamOrError(
 
 /**
  * The CDN url the stream-track routes proxy bytes from or read the segment
- * index of, with a fetch bound to it that keeps redirects to what the app may
- * reach. 404s when the stream has no such track.
+ * index of, with fetches bound to it that keep redirects to what the app may
+ * reach. `fetchRange` is for relaying a client's Range request, see
+ * chunkedFetch.ts. 404s when the stream has no such track.
  */
 export async function resolveTrack(
 	appId: string,
 	sessionId: string,
 	track: 'video' | 'audio',
 	choice: StreamChoice
-): Promise<{ url: string; fetch: (init?: AppFetchInit) => Promise<Response> }> {
+): Promise<{
+	url: string;
+	fetch: (init?: AppFetchInit) => Promise<Response>;
+	fetchRange: (range: string | undefined, signal?: AbortSignal) => Promise<Response>;
+}> {
 	const { app, stream } = await resolveStreamOrError(appId, sessionId, choice);
 	const url = track === 'video' ? stream.videoUrl : stream.audioUrl;
 	if (!url) error(404, `No ${track} track for this session`);
-	return { url, fetch: (init) => fetchAppUrl(app, url, init) };
+	return {
+		url,
+		fetch: (init) => fetchAppUrl(app, url, init),
+		fetchRange: (range, signal) => fetchAppUrlChunked(app, url, range, { signal })
+	};
 }

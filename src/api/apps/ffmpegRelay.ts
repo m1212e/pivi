@@ -8,7 +8,7 @@ import type { AddressInfo } from 'node:net';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
-import { fetchAppUrl } from './appFetch';
+import { fetchAppUrlChunked } from './chunkedFetch';
 import type { AppInstance } from './runtime';
 
 // What ffmpeg needs to seek and probe, nothing that would let it follow anywhere.
@@ -27,10 +27,8 @@ async function relay(req: http.IncomingMessage, res: http.ServerResponse) {
 	const abort = new AbortController();
 	res.on('close', () => abort.abort());
 	try {
-		const range = req.headers.range;
-		const upstream = await fetchAppUrl(source.app, source.url, {
+		const upstream = await fetchAppUrlChunked(source.app, source.url, req.headers.range, {
 			method: req.method,
-			headers: range ? { range } : {},
 			signal: abort.signal
 		});
 		res.statusCode = upstream.status;
