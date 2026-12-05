@@ -14,6 +14,7 @@ import { dashboardContributionSchema } from './dashboard';
 import {
 	idSchema,
 	MAX_GAMEPAD_AXES,
+	MAX_GAME_STREAM_FRAME_BYTES,
 	MAX_GAMEPAD_BUTTONS,
 	MAX_INPUT_EVENTS_PER_BATCH,
 	MAX_LIST_ITEMS,
@@ -195,8 +196,25 @@ export type InputEventsParams = z.infer<typeof inputEventsParamsSchema>;
  * picks among the playlist's variants itself: `qualities` should list their
  * heights, and `maxHeight` can be ignored.
  */
+// A stream the app pushes frames for itself, instead of pointing at a URL:
+// what a game stream needs (see the `gamestream` feature and
+// gameStreamFrameNotification). The player then renders the frames itself,
+// with none of the buffering a seekable video gets.
+export const gameStreamSchema = z.object({
+	// A codec string the player can hand its decoder, e.g. 'avc1.640034'.
+	codec: tokenSchema,
+	width: z.number().int().positive(),
+	height: z.number().int().positive(),
+	fps: z.number().int().positive()
+});
+/** What an app sends instead of a videoUrl for a game stream. */
+export type GameStream = z.infer<typeof gameStreamSchema>;
+
 export const resolvedStreamSchema = z.object({
-	videoUrl: urlSchema,
+	// Exactly one of videoUrl and gameStream, checked by the runtime before
+	// anything is cached or played.
+	videoUrl: urlSchema.optional(),
+	gameStream: gameStreamSchema.optional(),
 	audioUrl: urlSchema.optional(),
 	vcodec: tokenSchema,
 	acodec: tokenSchema.optional(),
@@ -229,6 +247,48 @@ export const resolvedStreamSchema = z.object({
 	gameInput: z.boolean().optional()
 });
 export type ResolvedStream = z.infer<typeof resolvedStreamSchema>;
+
+// Which session's game stream, for the open/close notifications below.
+export const gameStreamParamsSchema = z.object({ sessionId: z.string() });
+
+// A player started showing a session's game stream (the `gamestream`
+// feature): send frames until the matching close. Only the first open and
+// the last close reach the app, like the chat messages.
+export const openGameStreamNotification = new NotificationType<
+	z.infer<typeof gameStreamParamsSchema>
+>('host/openGameStream');
+/** Nobody renders this session's game stream anymore. */
+export const closeGameStreamNotification = new NotificationType<
+	z.infer<typeof gameStreamParamsSchema>
+>('host/closeGameStream');
+
+// One encoded video frame, base64. Timestamps are the app's, in any monotonic
+// unit it likes; the player renders in arrival order, a game stream has no
+// reason to buffer. `key` marks a frame a decoder can start from.
+export const gameStreamFrameParamsSchema = z.object({
+	sessionId: z.string(),
+	// Frames of one session, monotonically increasing, so the host can drop a
+	// late one instead of rendering it out of order.
+	seq: z.number().int().nonnegative(),
+	// Per-frame, handed to the decoder. 0 is fine for an app without clocks.
+	timestampMs: z.number().nonnegative(),
+	key: z.boolean(),
+	// The frame, Annex-B for h264/hevc, base64. Capped at a size far above
+	// what a 4K keyframe needs.
+	data: z.string().max(MAX_GAME_STREAM_FRAME_BYTES)
+});
+/** One frame of a game stream, see gameStreamFrameNotification. */
+export type GameStreamFrame = z.infer<typeof gameStreamFrameParamsSchema>;
+
+/**
+ * A frame for a session whose stream resolved with `gameStream`, only taken
+ * from apps declaring the `gamestream` feature and only while a player
+ * shows the session (host/openGameStream .. host/closeGameStream). Sent at
+ * the frame rate, in order, base64.
+ */
+export const gameStreamFrameNotification = new NotificationType<
+	z.infer<typeof gameStreamFrameParamsSchema>
+>('app/gameStreamFrame');
 
 /**
  * Input for a session whose stream said `gameInput: true`, only sent to apps

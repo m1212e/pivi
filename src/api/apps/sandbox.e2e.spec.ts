@@ -104,7 +104,7 @@ IqozONbbdbqz11hlRJy9c7SG+hdcFl9jE9uE/dwtuwU2MqU9T/cN0YkWww==
 			// A real playback resolution: yt-dlp inside the VM, through the network policy.
 			const stream = await app.resolveStream('dQw4w9WgXcQ');
 			expect(stream.title.length).toBeGreaterThan(0);
-			expect(app.allowsUrl(stream.videoUrl)).toBe(true);
+			expect(stream.videoUrl && app.allowsUrl(stream.videoUrl)).toBe(true);
 			expect(app.allowsUrl('http://127.0.0.1:5432/')).toBe(false);
 			expect(app.allowsUrl('https://example.com/video.mp4')).toBe(false);
 		} finally {
@@ -159,6 +159,7 @@ async function runInSandbox(domains: string[], script: string): Promise<string> 
 			memoryMiB: 256,
 			cpus: 1,
 			network: { domains },
+			lan: false,
 			volumes: []
 		},
 		{

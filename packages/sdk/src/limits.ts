@@ -36,6 +36,8 @@ export const MAX_MESSAGES_PER_SECOND = 5_000;
 export const OPEN_ON_PHONE_INTERVAL_MS = 5_000;
 /** Input events in one host/inputEvents batch. At 60 Hz with a few gamepads this is plenty. */
 export const MAX_INPUT_EVENTS_PER_BATCH = 128;
+/** One game stream frame, base64 (see protocol's gameStreamFrameParamsSchema). */
+export const MAX_GAME_STREAM_FRAME_BYTES = 4 * 1024 * 1024;
 /** Buttons and axes one gamepad state snapshot may carry, see protocol's inputEventSchema. */
 export const MAX_GAMEPAD_BUTTONS = 32;
 export const MAX_GAMEPAD_AXES = 16;

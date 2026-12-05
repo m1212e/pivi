@@ -1,6 +1,6 @@
 // Keys on the app pubsub (pubsub.ts) that aren't tied to one app.
 import { createPubSub } from 'graphql-yoga';
-import type { ChatBatch } from '@pivi/sdk/protocol';
+import type { ChatBatch, GameStreamFrame } from '@pivi/sdk/protocol';
 import type { ForcedStopReason } from './runtime';
 import { appPubSub } from './pubsub';
 
@@ -46,3 +46,14 @@ export const chatPubSub = createPubSub<Record<string, [ChatBatch]>>();
 
 /** The chatPubSub key for one session's chat. */
 export const chatEventKey = (appId: string, sessionId: string) => `${appId}:chat:${sessionId}`;
+
+/**
+ * Frames per open game stream, keyed `${appId}:gamestream:${sessionId}. Carries
+ * the frame itself: like chat, a subscriber only wants what arrives while it
+ * listens, a game stream has no backlog to replay.
+ */
+export const gameStreamPubSub = createPubSub<Record<string, [GameStreamFrame]>>();
+
+/** The gameStreamPubSub key for one session's stream. */
+export const gameStreamEventKey = (appId: string, sessionId: string) =>
+	`${appId}:gamestream:${sessionId}`;

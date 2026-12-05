@@ -38,7 +38,12 @@ import {
 	shutdownNotification,
 	uiEventNotification,
 	inputEventsNotification,
-	inputEventsParamsSchema
+	inputEventsParamsSchema,
+	openGameStreamNotification,
+	closeGameStreamNotification,
+	gameStreamParamsSchema,
+	gameStreamFrameNotification,
+	gameStreamFrameParamsSchema
 } from './protocol';
 import { featureSchema, type Feature } from './manifest';
 
@@ -206,6 +211,32 @@ const METHODS: MethodSpec[] = [
 		description:
 			'Input events for a session whose stream said `gameInput: true`, while a player shows it. Batches arrive at the player’s frame rate; gamepad events are full state snapshots. Sent whether or not anything changed.',
 		params: inputEventsParamsSchema
+	},
+	{
+		method: openGameStreamNotification.method,
+		from: 'host',
+		kind: 'notification',
+		feature: 'gamestream',
+		description:
+			'A player started rendering a session whose stream resolved with `gameStream`. Start sending app/gameStreamFrame for it.',
+		params: gameStreamParamsSchema
+	},
+	{
+		method: closeGameStreamNotification.method,
+		from: 'host',
+		kind: 'notification',
+		feature: 'gamestream',
+		description: 'Nobody renders this session’s game stream anymore. Stop sending frames.',
+		params: gameStreamParamsSchema
+	},
+	{
+		method: gameStreamFrameNotification.method,
+		from: 'app',
+		kind: 'notification',
+		feature: 'gamestream',
+		description:
+			'One encoded video frame, base64 Annex-B, sent at the frame rate and in order while the session’s game stream is open. Ignored for sessions that are not open.',
+		params: gameStreamFrameParamsSchema
 	}
 ];
 

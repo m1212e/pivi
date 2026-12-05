@@ -45,7 +45,7 @@ const ok = (message: string): ProbeLine => ({ level: 'ok', message });
 
 /** Every URL in the answer has to be https and on a declared domain. */
 function checkUrls(manifest: AppManifest, stream: ResolvedStream): ProbeLine[] {
-	const urls: [string, string][] = [['videoUrl', stream.videoUrl]];
+	const urls: [string, string][] = stream.videoUrl ? [['videoUrl', stream.videoUrl]] : [];
 	if (stream.audioUrl) urls.push(['audioUrl', stream.audioUrl]);
 	for (const track of stream.subtitleTracks ?? [])
 		urls.push([`subtitle ${track.language}`, track.url]);
@@ -140,13 +140,16 @@ export async function probeStream(
 ): Promise<ProbeLine[]> {
 	const signal = AbortSignal.timeout(15_000);
 	const lines = checkUrls(manifest, stream);
+	if (stream.gameStream) return [...lines, ok('gameStream: frames, no URL to probe')];
 	if (stream.videoContainer === 'hls')
-		return [...lines, ...(await probeHls(manifest, stream.videoUrl, signal))];
+		return [...lines, ...(await probeHls(manifest, stream.videoUrl!, signal))];
 
 	const separate = Boolean(stream.audioUrl);
-	lines.push(
-		...(await probeFile('videoUrl', stream.videoUrl, stream.videoContainer, separate, signal))
-	);
+	if (stream.videoUrl) {
+		lines.push(
+			...(await probeFile('videoUrl', stream.videoUrl, stream.videoContainer, separate, signal))
+		);
+	}
 	if (stream.audioUrl) {
 		lines.push(
 			...(await probeFile(

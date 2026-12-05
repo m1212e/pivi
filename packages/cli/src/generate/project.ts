@@ -115,6 +115,15 @@ function featureHandlers(has: (feature: string) => boolean): string[] {
 			app.log('info', \`\${events.length} input events for \${sessionId}\`);
 		}`);
 	}
+	if (has('gamestream')) {
+		handlers.push(`// A player renders this session's game stream: push frames until it closes.
+		onOpenGameStream(sessionId) {
+			app.log('info', \`game stream opened for \${sessionId}\`);
+		},
+		onCloseGameStream(sessionId) {
+			app.log('info', \`game stream closed for \${sessionId}\`);
+		}`);
+	}
 	return handlers;
 }
 

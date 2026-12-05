@@ -46,7 +46,8 @@ export type AppDashboard = {
 	cards: () => AppCard[];
 };
 
-export type AppFeature = 'chat' | 'dashboard' | 'input' | 'playback' | 'screen' | 'skipSegments';
+export type AppFeature =
+	'chat' | 'dashboard' | 'gamestream' | 'input' | 'playback' | 'screen' | 'skipSegments';
 
 export type AppForcedStop = {
 	appId: String;
@@ -122,6 +123,10 @@ export type AppPlaybackInfo = {
 	direct: Boolean;
 	duration: Float;
 	gameInput: Boolean;
+	gameStreamCodec: String | null;
+	gameStreamFps: Int | null;
+	gameStreamHeight: Int | null;
+	gameStreamWidth: Int | null;
 	live: Boolean;
 	qualities: Int[];
 	subtitleTracks: () => AppSubtitleTrack[];

@@ -14,6 +14,7 @@
 import { spawn, type ChildProcessByStdio } from 'node:child_process';
 import type { Readable } from 'node:stream';
 import { error, redirect } from '@sveltejs/kit';
+import type { ResolvedStream } from '@pivi/sdk/protocol';
 import { relayForFfmpeg } from '#api/apps/ffmpegRelay';
 import { holdApp } from '#api/apps/manager';
 import { resolveStreamOrError, streamChoiceFrom } from '#api/apps/trackResolution';
@@ -157,16 +158,28 @@ function contentTypeFor(container: 'webm' | 'mp4'): string {
 	return container === 'mp4' ? 'video/mp4' : 'video/webm';
 }
 
+// A self-contained URL is handed straight to the browser on the first
+// request, see the comment in GET.
+function directStart(audioUrl: string | undefined, seekSeconds: number): boolean {
+	return !audioUrl && seekSeconds === 0;
+}
+
+// A game stream session renders frames, not URLs, and an HLS one plays
+// through src/routes/api/stream-hls; neither belongs here.
+function playableUrl(stream: ResolvedStream): string {
+	if (stream.videoContainer === 'hls') error(404, 'HLS sessions play through stream-hls');
+	if (!stream.videoUrl) error(404, 'This session has no video URL');
+	return stream.videoUrl;
+}
+
 export const GET: RequestHandler = async ({ params, url, request }) => {
 	const { appId, sessionId } = params;
 	// The quality cap matters here too: always resolving the true "best"
 	// stream, sometimes 4K/8K, gives ffmpeg more than a live remux sustains.
 	const choice = streamChoiceFrom(url);
 	const { app, stream: resolved } = await resolveStreamOrError(appId, sessionId, choice);
-	const { videoUrl, audioUrl, vcodec } = resolved;
-	// Played through src/routes/api/stream-hls only. Redirecting would hand the
-	// browser the raw playlist, and ffmpeg would fetch its segments itself.
-	if (resolved.videoContainer === 'hls') error(404, 'HLS sessions play through stream-hls');
+	const { audioUrl, vcodec } = resolved;
+	const videoUrl = playableUrl(resolved);
 
 	const seekSeconds = parseSeekSeconds(url);
 
@@ -181,7 +194,7 @@ export const GET: RequestHandler = async ({ params, url, request }) => {
 	// through a second hop. This is the single biggest win against "why is
 	// the real YouTube app so much faster to start" -- most of that gap is
 	// exactly this extra hop-and-transcode round trip.
-	if (!audioUrl && seekSeconds === 0) redirect(302, videoUrl);
+	if (directStart(audioUrl, seekSeconds)) redirect(302, videoUrl);
 
 	const container = containerFor(vcodec);
 	const video = await relayForFfmpeg(app, videoUrl);

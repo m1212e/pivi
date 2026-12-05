@@ -24,6 +24,10 @@ import {
 	uiEventNotification,
 	inputEventsNotification,
 	inputEventsParamsSchema,
+	openGameStreamNotification,
+	closeGameStreamNotification,
+	gameStreamFrameNotification,
+	gameStreamFrameParamsSchema,
 	type ChatBatch,
 	type resolveLiveStatusParamsSchema,
 	type resolveLiveStatusResultSchema,
@@ -56,6 +60,12 @@ export interface AppContext {
 	openOnPhone(url: string): void;
 	/** New chat lines for an open chat (feature `chat`). */
 	sendChat(sessionId: string, batch: ChatBatch): void;
+	/**
+	 * One encoded video frame for an open game stream (feature `gamestream`).
+	 * `frame.data` is base64 Annex-B; the host drops anything for a session
+	 * whose stream is not open.
+	 */
+	sendGameStreamFrame(frame: z.infer<typeof gameStreamFrameParamsSchema>): void;
 	/** Logs to stderr, the stream the host captures. */
 	log(level: LogLevel, message: string): void;
 	/**
@@ -113,6 +123,14 @@ export interface AppHandlers {
 	 * free to answer the host.
 	 */
 	onInputEvents?(params: z.infer<typeof inputEventsParamsSchema>): void;
+
+	/**
+	 * A player started rendering this session's game stream (feature
+	 * `gamestream`): call `sendGameStreamFrame` until `onCloseGameStream`.
+	 */
+	onOpenGameStream?(sessionId: string): void;
+	/** Nobody renders this session's game stream anymore (feature `gamestream`). */
+	onCloseGameStream?(sessionId: string): void;
 }
 
 /**
@@ -149,6 +167,8 @@ export function defineApp(handlers: AppHandlers | ((app: AppContext) => AppHandl
 		openOnPhone: (url) => void connection.sendNotification(openOnPhoneNotification, { url }),
 		sendChat: (sessionId, batch) =>
 			void connection.sendNotification(chatMessagesNotification, { sessionId, ...batch }),
+		sendGameStreamFrame: (frame) =>
+			void connection.sendNotification(gameStreamFrameNotification, frame),
 		log: (level, message) => console.error(`[${level}] ${message}`)
 	};
 	const h = typeof handlers === 'function' ? handlers(app) : handlers;
@@ -191,6 +211,14 @@ export function defineApp(handlers: AppHandlers | ((app: AppContext) => AppHandl
 	if (h.onInputEvents) {
 		const onInputEvents = h.onInputEvents;
 		connection.onNotification(inputEventsNotification, onInputEvents);
+	}
+	if (h.onOpenGameStream) {
+		const open = h.onOpenGameStream;
+		connection.onNotification(openGameStreamNotification, ({ sessionId }) => open(sessionId));
+	}
+	if (h.onCloseGameStream) {
+		const close = h.onCloseGameStream;
+		connection.onNotification(closeGameStreamNotification, ({ sessionId }) => close(sessionId));
 	}
 	return app;
 }

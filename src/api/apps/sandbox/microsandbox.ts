@@ -63,13 +63,24 @@ const protectFromRebinding = <T extends { rebindProtection(enabled: boolean): T 
 // the host or loopback. Without them only the runtime's default DNS rebind
 // protection stood in the way. DNS to the gateway is allowed ahead of them,
 // since the resolver lives on the host group and would be denied otherwise.
-function buildNetworkPolicy(msb: Msb, domains: readonly string[]) {
+function buildNetworkPolicy(msb: Msb, domains: readonly string[], lan: boolean) {
 	const policy = msb.NetworkPolicy.builder()
 		.defaultDeny()
-		.egress((rule) => rule.udp().tcp().port(53).allowHost())
-		.egress((rule) =>
-			rule.denyLoopback().denyPrivate().denyLinkLocal().denyMeta().denyMulticast().denyHost()
+		.egress((rule) => rule.udp().tcp().port(53).allowHost());
+	if (lan) {
+		// The `lan` permission, ahead of the group denies below like the DNS
+		// rule: exactly the GameStream ports, to private addresses and
+		// nothing else -- no loopback, no link-local, not the host itself.
+		policy.egress((rule) =>
+			rule.tcp().portRange(47984, 48010).allowPrivate().denyLoopback().denyLinkLocal()
 		);
+		policy.egress((rule) =>
+			rule.udp().portRange(47984, 48010).allowPrivate().denyLoopback().denyLinkLocal()
+		);
+	}
+	policy.egress((rule) =>
+		rule.denyLoopback().denyPrivate().denyLinkLocal().denyMeta().denyMulticast().denyHost()
+	);
 	for (const domain of domains) {
 		if (domain.startsWith('*.')) {
 			const apex = domain.slice(2);
@@ -114,7 +125,7 @@ async function createSandbox(msb: Msb, spec: SandboxSpec) {
 	builder = spec.network
 		? builder.network((network) =>
 				network
-					.policy(buildNetworkPolicy(msb, spec.network!.domains))
+					.policy(buildNetworkPolicy(msb, spec.network!.domains, spec.lan))
 					.dns(protectFromRebinding)
 					.tls(interceptTls)
 			)

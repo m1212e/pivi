@@ -311,5 +311,11 @@
 	"devices_bluetooth_disconnect": "Disconnect",
 	"devices_bluetooth_forget": "Forget",
 	"devices_bluetooth_connected": "Connected",
-	"devices_bluetooth_not_connected": "Not connected"
+	"devices_bluetooth_not_connected": "Not connected",
+	"apps_perm_lan": "Game streaming on the local network",
+	"apps_perm_lan_hint": "Reach a game host on the LAN over the GameStream ports, for game streaming.",
+	"game_no_webcodecs": "This device can't decode game streams.",
+	"game_stopped": "The game stream stopped.",
+	"game_waiting": "Waiting for the picture…",
+	"game_frames": "frames"
 }

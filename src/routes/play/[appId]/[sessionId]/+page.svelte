@@ -44,7 +44,7 @@
 	import { browserStorage } from '#lib/storage';
 	import LaunchBackdrop from '#lib/components/LaunchBackdrop.svelte';
 	import { launchBackdrop } from '#lib/state/launchBackdrop.svelte';
-	import { onDestroy } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import BottomOverlay from './BottomOverlay.svelte';
 	import ChatPanel from './ChatPanel.svelte';
 	import type { ChatMode } from '#lib/playback/chatMode';
@@ -99,6 +99,7 @@
 		controlSubtitles: true,
 		controlQuality: true,
 		gameInput: true,
+		gameStreamCodec: true,
 		...TIER_FIELDS,
 		subtitleTracks: { language: true, label: true, kind: true }
 	});
@@ -110,6 +111,16 @@
 	// routes/api/input): while the player shows this session, connected
 	// gamepads feed the app instead of anything on screen.
 	const gameInput = info?.gameInput ?? false;
+	// A frame-pushed game stream (routes/api/gamestream) plays on its own
+	// page (/game below): the video pipeline here stays out of it entirely.
+	const gameStream = Boolean(info?.gameStreamCodec);
+	onMount(() => {
+		if (gameStream) {
+			void goto(
+				resolve(`/play/${encodeURIComponent(appId)}/${encodeURIComponent(sessionId)}/game` as Path)
+			);
+		}
+	});
 	// Empty for an app without a quality choice, then nothing is capped or offered.
 	// What the app allows, a control it doesn't mention stays on.
 	const allowed = {
@@ -194,7 +205,7 @@
 		readyForInitialAttach = true;
 	});
 	let attached = false;
-	const canAttach = $derived(!!videoEl && readyForInitialAttach);
+	const canAttach = $derived(!!videoEl && readyForInitialAttach && !gameStream);
 	function attachInitialPlayback() {
 		attached = true;
 		const meta = catalog.metaFor(quality);

@@ -55,6 +55,27 @@ function gated(features: readonly string[], feature: string, value: boolean | un
 	return features.includes(feature) && (value ?? false);
 }
 
+// The game stream's shape, flattened into nullable fields for the generated
+// client: only an app with the feature may push frames at all.
+function gameStreamField<T>(
+	gameStream: ResolvedStream['gameStream'],
+	pick: (stream: NonNullable<ResolvedStream['gameStream']>) => T
+): T | null {
+	return gameStream ? pick(gameStream) : null;
+}
+
+function gameStreamFields(stream: ResolvedStream, features: readonly string[]) {
+	// Without the feature nothing of the sort is published, whatever the
+	// stream claims.
+	const gameStream = features.includes('gamestream') ? stream.gameStream : undefined;
+	return {
+		gameStreamCodec: gameStreamField(gameStream, (entry) => entry.codec),
+		gameStreamWidth: gameStreamField(gameStream, (entry) => entry.width),
+		gameStreamHeight: gameStreamField(gameStream, (entry) => entry.height),
+		gameStreamFps: gameStreamField(gameStream, (entry) => entry.fps)
+	};
+}
+
 function streamFlags(stream: ResolvedStream, features: readonly string[]) {
 	return {
 		live: stream.live ?? false,
@@ -76,6 +97,7 @@ function toGraphqlPlaybackInfo(stream: ResolvedStream, features: readonly string
 		audioContainer: audioContainer ?? null,
 		qualities: stream.qualities ?? [],
 		subtitleTracks: toGraphqlSubtitleTracks(stream.subtitleTracks),
+		...gameStreamFields(stream, features),
 		...controlFlags(stream)
 	};
 }
@@ -117,6 +139,12 @@ type AppPlaybackInfo = {
 	controlVolume: boolean;
 	controlSubtitles: boolean;
 	controlQuality: boolean;
+	// A frame-pushed game stream instead of a video URL, see
+	// routes/api/gamestream. All four are null for a regular stream.
+	gameStreamCodec: string | null;
+	gameStreamWidth: number | null;
+	gameStreamHeight: number | null;
+	gameStreamFps: number | null;
 };
 
 const AppPlaybackInfoRef = schemaBuilder.objectRef<AppPlaybackInfo>('AppPlaybackInfo').implement({
@@ -147,6 +175,12 @@ const AppPlaybackInfoRef = schemaBuilder.objectRef<AppPlaybackInfo>('AppPlayback
 		controlVolume: t.exposeBoolean('controlVolume'),
 		controlSubtitles: t.exposeBoolean('controlSubtitles'),
 		controlQuality: t.exposeBoolean('controlQuality'),
+		// The player renders these itself, see routes/api/gamestream. Null
+		// fields mean the stream is a regular one.
+		gameStreamCodec: t.exposeString('gameStreamCodec', { nullable: true }),
+		gameStreamWidth: t.exposeInt('gameStreamWidth', { nullable: true }),
+		gameStreamHeight: t.exposeInt('gameStreamHeight', { nullable: true }),
+		gameStreamFps: t.exposeInt('gameStreamFps', { nullable: true }),
 		subtitleTracks: t.field({
 			type: [AppSubtitleTrackRef],
 			resolve: (parent) => parent.subtitleTracks

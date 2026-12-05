@@ -101,6 +101,7 @@ export function buildSandboxSpec(input: {
 		...RESOURCE_LIMITS,
 		network:
 			granted.has('network') && manifest.network ? { domains: manifest.network.domains } : null,
+		lan: granted.has('lan'),
 		volumes
 	};
 }

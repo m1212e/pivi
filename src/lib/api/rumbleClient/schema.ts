@@ -188,6 +188,7 @@ export const schema = {
 				enumValues: [
 					{ name: 'chat' },
 					{ name: 'dashboard' },
+					{ name: 'gamestream' },
 					{ name: 'input' },
 					{ name: 'playback' },
 					{ name: 'screen' },
@@ -645,6 +646,26 @@ export const schema = {
 							kind: 'NON_NULL',
 							ofType: { name: 'Boolean', kind: 'SCALAR', ofType: null, __proto__: null }
 						},
+						args: []
+					},
+					{
+						name: 'gameStreamCodec',
+						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
+						args: []
+					},
+					{
+						name: 'gameStreamFps',
+						type: { kind: 'SCALAR', name: 'Int', ofType: null, __proto__: null },
+						args: []
+					},
+					{
+						name: 'gameStreamHeight',
+						type: { kind: 'SCALAR', name: 'Int', ofType: null, __proto__: null },
+						args: []
+					},
+					{
+						name: 'gameStreamWidth',
+						type: { kind: 'SCALAR', name: 'Int', ofType: null, __proto__: null },
 						args: []
 					},
 					{

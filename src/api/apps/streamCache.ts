@@ -9,8 +9,9 @@ import { assertAppUrl } from './appFetch';
 // address. Otherwise an app could point the host at the LAN or at its own
 // services.
 async function assertSafeStream(app: AppInstance, stream: ResolvedStream): Promise<void> {
+	// A game stream carries frames, not URLs, so there is nothing to check.
 	const urls = [
-		stream.videoUrl,
+		...(stream.videoUrl ? [stream.videoUrl] : []),
 		...(stream.audioUrl ? [stream.audioUrl] : []),
 		...(stream.subtitleTracks ?? []).map((track) => track.url)
 	];

@@ -20,6 +20,7 @@ import {
 	rewritePlaylist,
 	verifyHlsSignature
 } from '#api/apps/hlsPlaylist';
+import type { ResolvedStream } from '@pivi/sdk/protocol';
 import { getApp } from '#api/apps/manager';
 import type { AppInstance } from '#api/apps/runtime';
 import { resolveStreamOrError, streamChoiceFrom } from '#api/apps/trackResolution';
@@ -34,8 +35,30 @@ type Target = { app: AppInstance; url: string };
 
 async function sessionPlaylist(appId: string, sessionId: string, url: URL): Promise<Target> {
 	const { app, stream } = await resolveStreamOrError(appId, sessionId, streamChoiceFrom(url));
-	if (stream.videoContainer !== 'hls') error(404, 'This session is not an HLS stream');
-	return { app, url: stream.videoUrl };
+	return { app, url: hlsUrl(stream) };
+}
+
+// A resource the session's playlist named, proven by its signature. Anything
+// else is refused, since a playlist can point anywhere.
+function verifiedUpstream(
+	appId: string,
+	sessionId: string,
+	upstream: string,
+	signature: string | null
+): string {
+	if (!signature || !verifyHlsSignature(appId, sessionId, upstream, signature)) {
+		error(403, 'Unknown HLS resource');
+	}
+	return upstream;
+}
+
+// A game stream session has no URL to serve here at all; anything that is not
+// an HLS playlist is a 404, and so is a playlist-less answer.
+function hlsUrl(stream: ResolvedStream): string {
+	if (stream.videoContainer !== 'hls' || !stream.videoUrl) {
+		error(404, 'This session is not an HLS stream');
+	}
+	return stream.videoUrl;
 }
 
 async function referencedResource(
@@ -44,9 +67,7 @@ async function referencedResource(
 	upstream: string,
 	signature: string | null
 ): Promise<Target> {
-	if (!signature || !verifyHlsSignature(appId, sessionId, upstream, signature)) {
-		error(403, 'Unknown HLS resource');
-	}
+	upstream = verifiedUpstream(appId, sessionId, upstream, signature);
 	try {
 		const app = await getApp(appId);
 		// Signed means a playlist named it, not that it's allowed. A playlist can
@@ -86,19 +107,29 @@ async function playlistResponse(
 	});
 }
 
-export const GET: RequestHandler = async ({ params, url, request }) => {
-	const { appId, sessionId } = params;
-	const upstreamParam = url.searchParams.get('u');
-	const target = upstreamParam
-		? await referencedResource(appId, sessionId, upstreamParam, url.searchParams.get('s'))
-		: await sessionPlaylist(appId, sessionId, url);
-
+// The fetch the caller asked for, its method and Range header preserved,
+// with the upstream's failures turned into proxy errors.
+// The request's method and Range header, kept for the upstream fetch.
+function fetchInit(request: Request): AppFetchInit {
 	const range = request.headers.get('range');
-	const init: AppFetchInit = {
+	return {
 		method: request.method === 'HEAD' ? 'HEAD' : 'GET',
 		headers: range ? { range } : {},
 		signal: request.signal
 	};
+}
+
+// An ended live stream answers its playlist with 404, which the player
+// should see as such rather than as a proxy failure.
+function upstreamError(upstream: Response): never {
+	error(upstream.status === 404 ? 404 : 502, `Upstream answered ${upstream.status}`);
+}
+
+async function fetchTarget(
+	target: Target,
+	request: Request
+): Promise<{ upstream: Response; finalUrl: string; init: AppFetchInit }> {
+	const init = fetchInit(request);
 	const { response: upstream, url: finalUrl } = await fetchAppUrlFollowed(
 		target.app,
 		target.url,
@@ -107,11 +138,19 @@ export const GET: RequestHandler = async ({ params, url, request }) => {
 
 	if (!upstream.ok) {
 		await upstream.body?.cancel();
-		// An ended live stream answers its playlist with 404, which the player
-		// should see as such rather than as a proxy failure.
-		error(upstream.status === 404 ? 404 : 502, `Upstream answered ${upstream.status}`);
+		upstreamError(upstream);
 	}
+	return { upstream, finalUrl, init };
+}
 
+export const GET: RequestHandler = async ({ params, url, request }) => {
+	const { appId, sessionId } = params;
+	const upstreamParam = url.searchParams.get('u');
+	const target = upstreamParam
+		? await referencedResource(appId, sessionId, upstreamParam, url.searchParams.get('s'))
+		: await sessionPlaylist(appId, sessionId, url);
+
+	const { upstream, finalUrl, init } = await fetchTarget(target, request);
 	if (init.method === 'GET' && isPlaylist(upstream.headers.get('content-type'), finalUrl)) {
 		return playlistResponse(upstream, finalUrl, appId, sessionId);
 	}

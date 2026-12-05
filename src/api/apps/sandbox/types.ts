@@ -33,6 +33,11 @@ export type SandboxSpec = {
 	// and nothing else, not the LAN, localhost or the host. `null` means no
 	// network at all.
 	network: { domains: string[] } | null;
+	// The `lan` permission: TCP and UDP to private addresses, exactly the
+	// GameStream port range 47984-48010. For an app that game streams from a
+	// host on the local network; without it, nothing outside the sandbox's
+	// web rules is reachable.
+	lan: boolean;
 	volumes: VolumeSpec[];
 };
 
