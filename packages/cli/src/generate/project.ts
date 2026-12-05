@@ -72,6 +72,52 @@ export async function resolveStream(sessionId: string): Promise<ResolvedStream> 
 	}`;
 }
 
+// The handlers the features add, each behind its manifest feature so the
+// generated app only stubs what it declared.
+function featureHandlers(has: (feature: string) => boolean): string[] {
+	const handlers: string[] = [];
+	handlers.push(`// The host lets the app publish from now on. Start loading data here.
+		onActivate() {
+			publish();
+		}`);
+	if (has('dashboard')) {
+		handlers.push(`// The home screen opened: refresh anything that goes stale.
+		onRefreshDashboard() {
+			publish();
+		}`);
+	}
+	if (has('screen')) {
+		handlers.push(`// Something happened on a screen: a button with an \`onSelect\` event id, a text input…
+		onUiEvent(event) {
+			if (event.screenId === SCREEN_ID && event.eventId === 'reload') publish();
+		}`);
+	}
+	if (has('playback')) {
+		handlers.push('resolveStream: ({ sessionId }) => resolveStream(sessionId)');
+	}
+	if (has('skipSegments')) {
+		handlers.push(`// Stretches the player skips: { startSeconds, endSeconds, label }.
+		resolveSkipSegments: () => ({ segments: [] })`);
+	}
+	if (has('chat')) {
+		handlers.push(`// A player shows this session's chat: connect, then call app.sendChat(sessionId, batch).
+		onOpenChat(sessionId) {
+			app.log('info', \`chat opened for \${sessionId}\`);
+		},
+		onCloseChat(sessionId) {
+			app.log('info', \`chat closed for \${sessionId}\`);
+		}`);
+	}
+	if (has('input')) {
+		handlers.push(`// A player forwards gamepad input for a session whose stream set gameInput.
+		// Batches arrive at the player's frame rate; gamepad events are full state snapshots.
+		onInputEvents({ sessionId, events }) {
+			app.log('info', \`\${events.length} input events for \${sessionId}\`);
+		}`);
+	}
+	return handlers;
+}
+
 function mainFile(o: InitOptions) {
 	const has = (f: string) => o.features.includes(f as never);
 	const imports = ["import { defineApp } from '@pivi/sdk/app';"];
@@ -108,39 +154,7 @@ function mainScreen(): UiNode {
 	if (has('screen'))
 		publish.push('app.publishScreen({ screenId: SCREEN_ID, root: mainScreen() });');
 
-	const handlers: string[] = [];
-	handlers.push(`// The host lets the app publish from now on. Start loading data here.
-		onActivate() {
-			publish();
-		}`);
-	if (has('dashboard')) {
-		handlers.push(`// The home screen opened: refresh anything that goes stale.
-		onRefreshDashboard() {
-			publish();
-		}`);
-	}
-	if (has('screen')) {
-		handlers.push(`// Something happened on a screen: a button with an \`onSelect\` event id, a text input…
-		onUiEvent(event) {
-			if (event.screenId === SCREEN_ID && event.eventId === 'reload') publish();
-		}`);
-	}
-	if (has('playback')) {
-		handlers.push('resolveStream: ({ sessionId }) => resolveStream(sessionId)');
-	}
-	if (has('skipSegments')) {
-		handlers.push(`// Stretches the player skips: { startSeconds, endSeconds, label }.
-		resolveSkipSegments: () => ({ segments: [] })`);
-	}
-	if (has('chat')) {
-		handlers.push(`// A player shows this session's chat: connect, then call app.sendChat(sessionId, batch).
-		onOpenChat(sessionId) {
-			app.log('info', \`chat opened for \${sessionId}\`);
-		},
-		onCloseChat(sessionId) {
-			app.log('info', \`chat closed for \${sessionId}\`);
-		}`);
-	}
+	const handlers = featureHandlers(has);
 
 	return `${imports.join('\n')}
 ${screen}

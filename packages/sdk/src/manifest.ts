@@ -36,7 +36,10 @@ export const featureSchema = z.enum([
 	// Reports skippable stretches of a stream (resolveSkipSegments).
 	'skipSegments',
 	// Live chat for streams that say so (host/openChat, app/chatMessages).
-	'chat'
+	'chat',
+	// Receives gamepad, keyboard and mouse input for streams that say so
+	// (host/inputEvents).
+	'input'
 	// There's no dedicated sign-in feature: an app that needs one shows it
 	// as part of its own 'screen' content (a code or link, a button whose
 	// action is `openOnPhone`, see dashboard.ts's AppAction) and handles the
@@ -50,7 +53,8 @@ export const FEATURE_DESCRIPTIONS: Record<Feature, string> = {
 	screen: 'its own pages (browse, search, settings)',
 	playback: 'plays video',
 	skipSegments: 'sponsor and intro skipping',
-	chat: 'live chat beside a stream'
+	chat: 'live chat beside a stream',
+	input: 'gamepad, keyboard and mouse input for streams that ask for it'
 };
 
 /** An app id: lowercase letters, digits and dashes, starting with a letter or digit. */

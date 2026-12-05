@@ -36,7 +36,9 @@ import {
 	resolveStreamParamsSchema,
 	resolveStreamRequest,
 	shutdownNotification,
-	uiEventNotification
+	uiEventNotification,
+	inputEventsNotification,
+	inputEventsParamsSchema
 } from './protocol';
 import { featureSchema, type Feature } from './manifest';
 
@@ -195,6 +197,15 @@ const METHODS: MethodSpec[] = [
 		description:
 			'New messages of an open chat, oldest first, batched a few times a second at most, plus what moderators removed since the last batch (applied to earlier lines; leave affected lines out of the batch itself). Ignored for chats that are not open.',
 		params: chatMessagesParamsSchema
+	},
+	{
+		method: inputEventsNotification.method,
+		from: 'host',
+		kind: 'notification',
+		feature: 'input',
+		description:
+			'Input events for a session whose stream said `gameInput: true`, while a player shows it. Batches arrive at the player’s frame rate; gamepad events are full state snapshots. Sent whether or not anything changed.',
+		params: inputEventsParamsSchema
 	}
 ];
 

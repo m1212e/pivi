@@ -42,13 +42,14 @@ Start a project with `pivi-app init` (`npx @pivi/cli init my-app`): it scaffolds
 
 ## Features: declare what you implement
 
-| Feature        | Declare it when the app                                            | Handlers and calls                                             |
-| -------------- | ------------------------------------------------------------------ | -------------------------------------------------------------- |
-| `dashboard`    | puts cards on the home screen (continue watching, recommendations) | `app.publishDashboard`, `onRefreshDashboard`                   |
-| `screen`       | has its own pages (browse, search, settings, sign-in)              | `app.publishScreen`, `onUiEvent`, `app.openOnPhone`            |
-| `playback`     | plays video                                                        | `resolveStream`, optionally `resolveNext`, `resolveLiveStatus` |
-| `skipSegments` | knows skippable stretches (sponsors, intros)                       | `resolveSkipSegments`                                          |
-| `chat`         | shows live chat next to a stream                                   | `onOpenChat`, `onCloseChat`, `app.sendChat`                    |
+| Feature        | Declare it when the app                                                | Handlers and calls                                             |
+| -------------- | ---------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `dashboard`    | puts cards on the home screen (continue watching, recommendations)     | `app.publishDashboard`, `onRefreshDashboard`                   |
+| `screen`       | has its own pages (browse, search, settings, sign-in)                  | `app.publishScreen`, `onUiEvent`, `app.openOnPhone`            |
+| `playback`     | plays video                                                            | `resolveStream`, optionally `resolveNext`, `resolveLiveStatus` |
+| `skipSegments` | knows skippable stretches (sponsors, intros)                           | `resolveSkipSegments`                                          |
+| `chat`         | shows live chat next to a stream                                       | `onOpenChat`, `onCloseChat`, `app.sendChat`                    |
+| `input`        | receives gamepad, keyboard and mouse input for streams that ask for it | `onInputEvents`                                                |
 
 The host only sends what the manifest declares and drops what an undeclared feature sends. A
 handler without its feature is dead code, and a feature without its handler is a broken app.

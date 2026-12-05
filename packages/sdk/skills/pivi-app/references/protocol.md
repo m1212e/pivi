@@ -3,7 +3,7 @@
 
 JSON-RPC 2.0 over the container entrypoint’s stdin/stdout, one UTF-8 JSON message per line. stderr is the log stream; nothing else may be written to stdout.
 
-Features an app can declare in its manifest: `dashboard`, `screen`, `playback`, `skipSegments`, `chat`.
+Features an app can declare in its manifest: `dashboard`, `screen`, `playback`, `skipSegments`, `chat`, `input`.
 The host only sends a request or notification whose feature the manifest declares, and drops
 what an app sends without declaring its feature. Methods without a feature are always on.
 
@@ -30,6 +30,7 @@ Every message is validated on arrival, so respect the size caps in `src/limits.t
 | `host/openChat` | host → app | notification | `chat` |
 | `host/closeChat` | host → app | notification | `chat` |
 | `app/chatMessages` | app → host | notification | `chat` |
+| `host/inputEvents` | host → app | notification | `input` |
 
 In `defineApp`, notifications and requests from the host are handlers, and the app → host
 notifications are methods of the returned context.
@@ -347,6 +348,7 @@ type Result = {
     quality?: boolean;
   };
   chat?: boolean;
+  gameInput?: boolean;
 }
 ```
 
@@ -467,5 +469,39 @@ type Params = {
     authorIds?: string[];
     all?: boolean;
   };
+}
+```
+
+### `host/inputEvents`
+
+From host, notification, feature `input`. Input events for a session whose stream said `gameInput: true`, while a player shows it. Batches arrive at the player’s frame rate; gamepad events are full state snapshots. Sent whether or not anything changed.
+
+Params:
+
+```ts
+type Params = {
+  sessionId: string;
+  events: ({
+    type: "gamepad";
+    index: number;
+    id: string;
+    buttons: boolean[];
+    axes: number[];
+  } | {
+    type: "key";
+    key: string;
+    down: boolean;
+  } | {
+    type: "mouseMove";
+    x: number;
+    y: number;
+  } | {
+    type: "mouseButton";
+    button: number;
+    down: boolean;
+  } | {
+    type: "mouseWheel";
+    delta: number;
+  })[];
 }
 ```

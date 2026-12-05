@@ -22,6 +22,8 @@ import {
 	resolveStreamRequest,
 	shutdownNotification,
 	uiEventNotification,
+	inputEventsNotification,
+	inputEventsParamsSchema,
 	type ChatBatch,
 	type resolveLiveStatusParamsSchema,
 	type resolveLiveStatusResultSchema,
@@ -103,6 +105,14 @@ export interface AppHandlers {
 	onOpenChat?(sessionId: string, app: AppContext): void;
 	/** Nobody shows this session's chat anymore: disconnect (feature `chat`). */
 	onCloseChat?(sessionId: string): void;
+
+	/**
+	 * Input events for a session whose stream said `gameInput: true` (feature
+	 * `input`). Batches arrive at the player's frame rate while it shows the
+	 * session. Handle them fast: they keep coming, and the event loop must stay
+	 * free to answer the host.
+	 */
+	onInputEvents?(params: z.infer<typeof inputEventsParamsSchema>): void;
 }
 
 /**
@@ -177,6 +187,10 @@ export function defineApp(handlers: AppHandlers | ((app: AppContext) => AppHandl
 	if (h.onCloseChat) {
 		const close = h.onCloseChat;
 		connection.onNotification(closeChatNotification, ({ sessionId }) => close(sessionId));
+	}
+	if (h.onInputEvents) {
+		const onInputEvents = h.onInputEvents;
+		connection.onNotification(inputEventsNotification, onInputEvents);
 	}
 	return app;
 }

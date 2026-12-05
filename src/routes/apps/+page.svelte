@@ -14,9 +14,10 @@
 	import SystemUpdateSection from '#lib/components/SystemUpdateSection.svelte';
 	import DisplaySection from '#lib/components/DisplaySection.svelte';
 	import AudioSection from '#lib/components/AudioSection.svelte';
+	import DevicesSection from '#lib/components/DevicesSection.svelte';
 	import TvPowerMenu from '#lib/components/TvPowerMenu.svelte';
 	import Button from '#lib/components/Button.svelte';
-	import { LayoutGrid, Power, Settings2, Volume2, Wifi } from '@lucide/svelte';
+	import { Gamepad2, LayoutGrid, Power, Settings2, Volume2, Wifi } from '@lucide/svelte';
 	import { ROUTES } from '#lib/routes';
 	import { getSystemUpdate } from '#lib/state/systemUpdate';
 	import { appsStateSchema, type AppsState } from '#lib/apps/management';
@@ -163,6 +164,7 @@
 
 	const SECTIONS = [
 		{ id: 'sound', label: m.settings_sound, icon: Volume2 },
+		{ id: 'devices', label: m.settings_devices, icon: Gamepad2 },
 		{ id: 'apps', label: m.settings_apps, icon: LayoutGrid },
 		{ id: 'system', label: m.settings_system, icon: Settings2 }
 	] as const;
@@ -235,6 +237,8 @@
 			{#if section === 'sound'}
 				<AudioSection />
 				<DisplaySection />
+			{:else if section === 'devices'}
+				<DevicesSection />
 			{:else if section === 'apps'}
 				{#if refusal}
 					<p

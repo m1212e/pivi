@@ -37,6 +37,8 @@
 	} from '#lib/playback/remoteBridge';
 	import { SEEK_STEP_SECONDS } from '#lib/playback/seek';
 	import { createSkipController } from '#lib/playback/skipController.svelte';
+	import { createGamepadStream } from '#lib/input/gamepads.svelte';
+	import { createInputForwarder } from '#lib/input/inputForwarder';
 	import { toSubtitleTracks } from '#lib/playback/subtitles';
 	import { createSessionUrls, nextSessionHref } from '#lib/playback/urls';
 	import { browserStorage } from '#lib/storage';
@@ -96,6 +98,7 @@
 		controlVolume: true,
 		controlSubtitles: true,
 		controlQuality: true,
+		gameInput: true,
 		...TIER_FIELDS,
 		subtitleTracks: { language: true, label: true, kind: true }
 	});
@@ -103,6 +106,10 @@
 	const title = info?.title ?? '';
 	const live = info?.live ?? false;
 	const chatAvailable = info?.chat ?? false;
+	// The app asked for raw gamepad input (the `input` feature, see
+	// routes/api/input): while the player shows this session, connected
+	// gamepads feed the app instead of anything on screen.
+	const gameInput = info?.gameInput ?? false;
 	// Empty for an app without a quality choice, then nothing is capped or offered.
 	// What the app allows, a control it doesn't mention stays on.
 	const allowed = {
@@ -378,6 +385,14 @@
 		if (!engine.buffering) firstFrame = true;
 	});
 	onDestroy(() => (launchBackdrop.url = null));
+
+	// Gamepad snapshots go to the app at the display's frame rate, one POST
+	// per batch, until the player closes (or the app stops taking input, see
+	// #lib/input/inputForwarder).
+	if (gameInput) {
+		const forwarder = createInputForwarder(appId, sessionId);
+		onDestroy(createGamepadStream({ send: (events) => forwarder.send(events) }));
+	}
 </script>
 
 <svelte:head><title>{title || m.playing()}</title></svelte:head>
