@@ -14,5 +14,14 @@ suggested = [
 	"ghcr.io/m1212e/pivi-netflix",
 	"ghcr.io/m1212e/pivi-prime",
 	"ghcr.io/m1212e/pivi-disneyplus",
-	"ghcr.io/m1212e/pivi-moonlight"
+	"ghcr.io/m1212e/pivi-moonlight",
+	"ghcr.io/m1212e/pivi-peertube",
+	"ghcr.io/m1212e/pivi-ard",
+	"ghcr.io/m1212e/pivi-zdf",
+	"ghcr.io/m1212e/pivi-arte",
+	"ghcr.io/m1212e/pivi-emby",
+	"ghcr.io/m1212e/pivi-ytmusic",
+	"ghcr.io/m1212e/pivi-spotify",
+	"ghcr.io/m1212e/pivi-tidal",
+	"ghcr.io/m1212e/pivi-amazonmusic"
 ]
