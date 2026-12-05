@@ -5,4 +5,13 @@
 [apps]
 # Offered for one-tap install on the TV's apps screen. Only image references:
 # each app's name, icon and description come from its own manifest.
-suggested = ["ghcr.io/m1212e/pivi-youtube", "ghcr.io/m1212e/pivi-twitch"]
+suggested = [
+	"ghcr.io/m1212e/pivi-youtube",
+	"ghcr.io/m1212e/pivi-twitch",
+	"ghcr.io/m1212e/pivi-crunchyroll",
+	"ghcr.io/m1212e/pivi-jellyfin",
+	"ghcr.io/m1212e/pivi-plex",
+	"ghcr.io/m1212e/pivi-netflix",
+	"ghcr.io/m1212e/pivi-prime",
+	"ghcr.io/m1212e/pivi-disneyplus"
+]
