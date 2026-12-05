@@ -188,6 +188,7 @@ export const schema = {
 				enumValues: [
 					{ name: 'chat' },
 					{ name: 'dashboard' },
+					{ name: 'input' },
 					{ name: 'playback' },
 					{ name: 'screen' },
 					{ name: 'skipSegments' }
@@ -639,6 +640,14 @@ export const schema = {
 						args: []
 					},
 					{
+						name: 'gameInput',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'Boolean', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: []
+					},
+					{
 						name: 'live',
 						type: {
 							kind: 'NON_NULL',
@@ -1049,6 +1058,103 @@ export const schema = {
 						defaultValue: void 0
 					}
 				]
+			},
+			{
+				kind: 'OBJECT',
+				name: 'BluetoothDevice',
+				fields: [
+					{
+						name: 'address',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: []
+					},
+					{
+						name: 'alias',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: []
+					},
+					{
+						name: 'connected',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'Boolean', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: []
+					},
+					{
+						name: 'icon',
+						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
+						args: []
+					},
+					{
+						name: 'paired',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'Boolean', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: []
+					},
+					{
+						name: 'trusted',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'Boolean', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: []
+					}
+				],
+				interfaces: []
+			},
+			{
+				kind: 'OBJECT',
+				name: 'BluetoothState',
+				fields: [
+					{
+						name: 'available',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'Boolean', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: []
+					},
+					{
+						name: 'devices',
+						type: {
+							kind: 'NON_NULL',
+							ofType: {
+								kind: 'LIST',
+								ofType: {
+									kind: 'NON_NULL',
+									ofType: { name: 'BluetoothDevice', kind: 'OBJECT', ofType: null, __proto__: null }
+								}
+							}
+						},
+						args: []
+					},
+					{
+						name: 'discovering',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'Boolean', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: []
+					},
+					{
+						name: 'powered',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'Boolean', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: []
+					}
+				],
+				interfaces: []
 			},
 			{ kind: 'SCALAR', name: 'Boolean' },
 			{
@@ -2450,6 +2556,22 @@ export const schema = {
 						]
 					},
 					{
+						name: 'connectBluetoothDevice',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'Boolean', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: [
+							{
+								name: 'address',
+								type: {
+									kind: 'NON_NULL',
+									ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+								}
+							}
+						]
+					},
+					{
 						name: 'connectWifiNetwork',
 						type: {
 							kind: 'NON_NULL',
@@ -2466,6 +2588,22 @@ export const schema = {
 							},
 							{
 								name: 'ssid',
+								type: {
+									kind: 'NON_NULL',
+									ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+								}
+							}
+						]
+					},
+					{
+						name: 'disconnectBluetoothDevice',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'Boolean', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: [
+							{
+								name: 'address',
 								type: {
 									kind: 'NON_NULL',
 									ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
@@ -2543,6 +2681,22 @@ export const schema = {
 						args: [
 							{
 								name: 'url',
+								type: {
+									kind: 'NON_NULL',
+									ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+								}
+							}
+						]
+					},
+					{
+						name: 'pairBluetoothDevice',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'Boolean', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: [
+							{
+								name: 'address',
 								type: {
 									kind: 'NON_NULL',
 									ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
@@ -2632,6 +2786,30 @@ export const schema = {
 								}
 							}
 						]
+					},
+					{
+						name: 'removeBluetoothDevice',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'Boolean', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: [
+							{
+								name: 'address',
+								type: {
+									kind: 'NON_NULL',
+									ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+								}
+							}
+						]
+					},
+					{
+						name: 'scanBluetoothDevices',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'Boolean', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: []
 					},
 					{
 						name: 'scanWifiNetworks',
@@ -2766,6 +2944,22 @@ export const schema = {
 						]
 					},
 					{
+						name: 'setBluetoothPower',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'Boolean', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: [
+							{
+								name: 'power',
+								type: {
+									kind: 'NON_NULL',
+									ofType: { name: 'Boolean', kind: 'SCALAR', ofType: null, __proto__: null }
+								}
+							}
+						]
+					},
+					{
 						name: 'setDisplayMode',
 						type: {
 							kind: 'NON_NULL',
@@ -2799,6 +2993,14 @@ export const schema = {
 					},
 					{
 						name: 'signOut',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'Boolean', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: []
+					},
+					{
+						name: 'stopBluetoothScan',
 						type: {
 							kind: 'NON_NULL',
 							ofType: { name: 'Boolean', kind: 'SCALAR', ofType: null, __proto__: null }
@@ -3308,6 +3510,14 @@ export const schema = {
 						args: []
 					},
 					{
+						name: 'bluetoothState',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'BluetoothState', kind: 'OBJECT', ofType: null, __proto__: null }
+						},
+						args: []
+					},
+					{
 						name: 'displaySettings',
 						type: {
 							kind: 'NON_NULL',
@@ -3738,6 +3948,14 @@ export const schema = {
 									ofType: { name: 'AppInfo', kind: 'OBJECT', ofType: null, __proto__: null }
 								}
 							}
+						},
+						args: []
+					},
+					{
+						name: 'bluetoothState',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'BluetoothState', kind: 'OBJECT', ofType: null, __proto__: null }
 						},
 						args: []
 					},

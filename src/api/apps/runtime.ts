@@ -63,6 +63,8 @@ import {
 	resolveNextResultSchema,
 	resolveSkipSegmentsRequest,
 	resolveSkipSegmentsResultSchema,
+	inputEventsNotification,
+	type InputEventsParams,
 	pingRequest,
 	resolveStreamRequest,
 	shutdownNotification,
@@ -94,6 +96,10 @@ export type AppInstance = {
 	getDashboard(): DashboardContribution | undefined;
 	getScreen(screenId: string): AppScreen | undefined;
 	sendUiEvent(event: UiEvent): void;
+	// Forwards a batch of gamepad/keyboard/mouse input to an `input` app, see
+	// inputEventsNotification. Dropped for apps without the feature, so callers
+	// don't have to check.
+	sendInputEvents(params: InputEventsParams): void;
 	setLocale(locale: string): void;
 	// Asks for new dashboard cards, which arrive as a normal dashboard update.
 	refreshDashboard(): void;
@@ -595,6 +601,12 @@ export async function loadApp(options: LoadAppOptions): Promise<AppInstance> {
 
 		sendUiEvent(event) {
 			if (supports(uiEventNotification)) connection.sendNotification(uiEventNotification, event);
+		},
+
+		sendInputEvents(params) {
+			if (supports(inputEventsNotification)) {
+				connection.sendNotification(inputEventsNotification, params);
+			}
 		},
 
 		async resolveStream(sessionId, { maxHeight, codecs } = {}) {

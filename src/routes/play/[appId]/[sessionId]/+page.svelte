@@ -37,6 +37,7 @@
 	} from '#lib/playback/remoteBridge';
 	import { SEEK_STEP_SECONDS } from '#lib/playback/seek';
 	import { createSkipController } from '#lib/playback/skipController.svelte';
+	import { createGamepadStream } from '#lib/input/gamepads.svelte';
 	import { toSubtitleTracks } from '#lib/playback/subtitles';
 	import { createSessionUrls, nextSessionHref } from '#lib/playback/urls';
 	import { browserStorage } from '#lib/storage';
@@ -96,6 +97,7 @@
 		controlVolume: true,
 		controlSubtitles: true,
 		controlQuality: true,
+		gameInput: true,
 		...TIER_FIELDS,
 		subtitleTracks: { language: true, label: true, kind: true }
 	});
@@ -103,6 +105,10 @@
 	const title = info?.title ?? '';
 	const live = info?.live ?? false;
 	const chatAvailable = info?.chat ?? false;
+	// The app asked for raw gamepad input (the `input` feature, see
+	// routes/api/input): while the player shows this session, connected
+	// gamepads feed the app instead of anything on screen.
+	const gameInput = info?.gameInput ?? false;
 	// Empty for an app without a quality choice, then nothing is capped or offered.
 	// What the app allows, a control it doesn't mention stays on.
 	const allowed = {
@@ -378,6 +384,39 @@
 		if (!engine.buffering) firstFrame = true;
 	});
 	onDestroy(() => (launchBackdrop.url = null));
+
+	// Gamepad snapshots go to the app at the display's frame rate, each batch
+	// one POST, until the player closes. A request that fails twice in a row
+	// stops the stream: the app is gone, and replaying input into a dead
+	// endpoint buys nothing.
+	let inputFailures = 0;
+	if (gameInput) {
+		const stopStream = createGamepadStream({
+			send: async (events) => {
+				try {
+					const response = await fetch(
+						`/api/input/${encodeURIComponent(appId)}/${encodeURIComponent(sessionId)}`,
+						{
+							method: 'POST',
+							headers: { 'content-type': 'application/json' },
+							body: JSON.stringify({ events })
+						}
+					);
+					// 404 is the app not taking input (stopped, feature gone),
+					// which is final like an error.
+					if (!response.ok) {
+						if (++inputFailures >= 2 || response.status === 404) return false;
+						return true;
+					}
+					inputFailures = 0;
+					return true;
+				} catch {
+					return ++inputFailures >= 2 ? false : true;
+				}
+			}
+		});
+		onDestroy(stopStream);
+	}
 </script>
 
 <svelte:head><title>{title || m.playing()}</title></svelte:head>

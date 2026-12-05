@@ -11,7 +11,16 @@ import { NotificationType, NotificationType0, RequestType, RequestType0 } from '
 export type { NotificationType, NotificationType0, RequestType, RequestType0 };
 import { z } from 'zod';
 import { dashboardContributionSchema } from './dashboard';
-import { idSchema, MAX_LIST_ITEMS, textSchema, tokenSchema, urlSchema } from './limits';
+import {
+	idSchema,
+	MAX_GAMEPAD_AXES,
+	MAX_GAMEPAD_BUTTONS,
+	MAX_INPUT_EVENTS_PER_BATCH,
+	MAX_LIST_ITEMS,
+	textSchema,
+	tokenSchema,
+	urlSchema
+} from './limits';
 import { localeSchema } from './locale';
 import { appScreenSchema, uiEventSchema } from './ui';
 
@@ -104,6 +113,71 @@ const playerControlsSchema = z.object({
 	quality: z.boolean().optional()
 });
 
+// Game input, what an app with the `input` feature receives for a stream that
+// asked for it (see `gameInput` on ResolvedStream). One event per gamepad
+// snapshot, key press or mouse movement, batched a few dozen times a second.
+// The host sends full state snapshots, not deltas: an app that forwards them
+// (a game stream, a remote control) can rebuild the whole input state from
+// every batch, so a lost one costs nothing.
+export const gamepadInputEventSchema = z.object({
+	// Which of the connected gamepads this is, the browser's gamepad index.
+	// Stable for as long as it stays connected.
+	index: z.number().int().nonnegative(),
+	// The gamepad's name, as the driver reports it. For the app to tell
+	// controllers apart, not a stable identifier across reconnects.
+	id: tokenSchema,
+	// Button states in the browser's order, true while held. Trailing
+	// unpressed buttons may be left off.
+	buttons: z.array(z.boolean()).max(MAX_GAMEPAD_BUTTONS),
+	// Axis values in the browser's order, -1..1, rounded to 3 decimals.
+	axes: z.array(z.number()).max(MAX_GAMEPAD_AXES)
+});
+/** One gamepad state snapshot. */
+export type GamepadInputEvent = z.infer<typeof gamepadInputEventSchema>;
+
+const keyInputEventSchema = z.object({
+	// A KeyboardEvent.key value, so 'a', 'ArrowLeft' or 'Escape'.
+	key: tokenSchema,
+	down: z.boolean()
+});
+
+const mouseMoveInputEventSchema = z.object({
+	// Pixels, relative to the player's viewport, -1..1 normalized when the
+	// pointer device reports no absolute position.
+	x: z.number(),
+	y: z.number()
+});
+
+const mouseButtonInputEventSchema = z.object({
+	// 0 is the primary (left) button, 1 middle, 2 secondary (right).
+	button: z.number().int().nonnegative(),
+	down: z.boolean()
+});
+
+const mouseWheelInputEventSchema = z.object({
+	// Scroll steps, positive scrolling down.
+	delta: z.number()
+});
+
+export const inputEventSchema = z.discriminatedUnion('type', [
+	z.object({ type: z.literal('gamepad'), ...gamepadInputEventSchema.shape }),
+	z.object({ type: z.literal('key'), ...keyInputEventSchema.shape }),
+	z.object({ type: z.literal('mouseMove'), ...mouseMoveInputEventSchema.shape }),
+	z.object({ type: z.literal('mouseButton'), ...mouseButtonInputEventSchema.shape }),
+	z.object({ type: z.literal('mouseWheel'), ...mouseWheelInputEventSchema.shape })
+]);
+/** Anything an `input` app can receive from the host. */
+export type InputEvent = z.infer<typeof inputEventSchema>;
+
+export const inputEventsParamsSchema = z.object({
+	sessionId: z.string(),
+	// The events since the last batch, in order. Sent whether or not anything
+	// changed, an app forwarding full state wants a steady stream.
+	events: z.array(inputEventSchema).max(MAX_INPUT_EVENTS_PER_BATCH)
+});
+/** One batch of input for a session whose stream asked for game input. */
+export type InputEventsParams = z.infer<typeof inputEventsParamsSchema>;
+
 /**
  * The generic answer to `app/resolveStream`, so the shared player and the
  * stream proxy never need to know an app's source. Audio is separate because
@@ -147,9 +221,23 @@ export const resolvedStreamSchema = z.object({
 	controls: playerControlsSchema.optional(),
 	// The app can show this stream's chat (the `chat` feature, see
 	// chatMessagesNotification). The player then offers a chat toggle.
-	chat: z.boolean().optional()
+	chat: z.boolean().optional(),
+	// The app receives the viewer's gamepad, keyboard and mouse input for
+	// this session while the player shows it (the `input` feature, see
+	// inputEventsNotification). The player forwards raw input instead of
+	// using it for its own controls, which is what a game stream needs.
+	gameInput: z.boolean().optional()
 });
 export type ResolvedStream = z.infer<typeof resolvedStreamSchema>;
+
+/**
+ * Input for a session whose stream said `gameInput: true`, only sent to apps
+ * declaring the `input` feature. Batches arrive at the player's frame rate
+ * while it shows the session, and stop when it doesn't.
+ */
+export const inputEventsNotification = new NotificationType<
+	z.infer<typeof inputEventsParamsSchema>
+>('host/inputEvents');
 
 /** Video codec families the player can ask for, see `codecs` on resolveStream. */
 export const videoCodecSchema = z.enum(['h264', 'vp9', 'av1', 'hevc']);

@@ -32,14 +32,17 @@ function toGraphqlSubtitleTracks(
 
 type ResolvedStream = Awaited<ReturnType<typeof resolveStreamCached>>;
 
-function toGraphqlPlaybackInfo(stream: ResolvedStream, chatFeature: boolean) {
+function toGraphqlPlaybackInfo(stream: ResolvedStream, features: readonly string[]) {
 	const { title, duration, audioUrl, vcodec, acodec, videoContainer, audioContainer } = stream;
+	const has = (feature: string) => features.includes(feature);
 	return {
 		title,
 		duration,
 		live: stream.live ?? false,
 		// Only when the app can deliver it, whatever the stream claims.
-		chat: chatFeature && (stream.chat ?? false),
+		chat: has('chat') && (stream.chat ?? false),
+		// The player forwards raw input only when the app can receive it.
+		gameInput: has('input') && (stream.gameInput ?? false),
 		direct: !audioUrl,
 		vcodec,
 		acodec: acodec ?? null,
@@ -80,6 +83,7 @@ type AppPlaybackInfo = {
 	duration: number;
 	live: boolean;
 	chat: boolean;
+	gameInput: boolean;
 	direct: boolean;
 	vcodec: string;
 	acodec: string | null;
@@ -103,6 +107,9 @@ const AppPlaybackInfoRef = schemaBuilder.objectRef<AppPlaybackInfo>('AppPlayback
 		live: t.exposeBoolean('live'),
 		// The player offers a chat toggle, see the appChat subscription.
 		chat: t.exposeBoolean('chat'),
+		// The player forwards raw gamepad input while it shows the stream,
+		// see routes/api/input and @pivi/sdk/protocol's inputEventsNotification.
+		gameInput: t.exposeBoolean('gameInput'),
 		// Mirrors the streaming proxy's fast path check (no separate audio
 		// URL) so the player can show whether it plays from the source directly.
 		direct: t.exposeBoolean('direct'),
@@ -163,7 +170,7 @@ schemaBuilder.queryFields((t) => ({
 				maxHeight: args.maxHeight ?? undefined,
 				codecs: knownCodecs(args.codecs ?? [])
 			});
-			return toGraphqlPlaybackInfo(stream, app.manifest.features.includes('chat'));
+			return toGraphqlPlaybackInfo(stream, app.manifest.features);
 		}
 	}),
 	appNextSession: t.field({

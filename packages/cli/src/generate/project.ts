@@ -141,6 +141,13 @@ function mainScreen(): UiNode {
 			app.log('info', \`chat closed for \${sessionId}\`);
 		}`);
 	}
+	if (has('input')) {
+		handlers.push(`// A player forwards gamepad input for a session whose stream set gameInput.
+		// Batches arrive at the player's frame rate; gamepad events are full state snapshots.
+		onInputEvents({ sessionId, events }) {
+			app.log('info', \`\${events.length} input events for \${sessionId}\`);
+		}`);
+	}
 
 	return `${imports.join('\n')}
 ${screen}
