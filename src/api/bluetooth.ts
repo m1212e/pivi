@@ -21,7 +21,7 @@ const DISCOVERY_TIMEOUT_MS = 30_000;
 const PAIR_TIMEOUT_MS = 30_000;
 const CONNECT_TIMEOUT_MS = 15_000;
 
-export type BluetoothDevice = {
+export type BluetoothDeviceEntry = {
 	address: string;
 	alias: string;
 	paired: boolean;
@@ -30,14 +30,14 @@ export type BluetoothDevice = {
 	icon: string | null;
 };
 
-export type BluetoothState = {
+export type BluetoothAdapterState = {
 	available: boolean;
 	powered: boolean;
 	discovering: boolean;
-	devices: BluetoothDevice[];
+	devices: BluetoothDeviceEntry[];
 };
 
-const UNAVAILABLE: BluetoothState = {
+const UNAVAILABLE: BluetoothAdapterState = {
 	available: false,
 	powered: false,
 	discovering: false,
@@ -94,38 +94,73 @@ function findAdapterPath(objects: ManagedObjects): string | undefined {
 	);
 }
 
-function devicesOf(objects: ManagedObjects): BluetoothDevice[] {
-	const devices: BluetoothDevice[] = [];
-	for (const interfaces of Object.values(objects)) {
-		const device = interfaces['org.bluez.Device1'];
-		if (!device) continue;
-		const read = (key: string) => device[key]?.value;
-		const address = read('Address');
-		if (typeof address !== 'string') continue;
-		const alias = read('Alias');
-		devices.push({
-			address,
-			alias: typeof alias === 'string' && alias ? alias : address,
-			paired: read('Paired') === true,
-			connected: read('Connected') === true,
-			trusted: read('Trusted') === true,
-			icon: typeof read('Icon') === 'string' ? read('Icon') : null
-		});
-	}
-	return devices.sort((a, b) => a.alias.localeCompare(b.alias));
+// The adapter's own path, not hardcoded hci0, so the device paths below match
+// whatever adapter the box has.
+function adapterPrefix(objects: ManagedObjects): string {
+	const adapterPath = findAdapterPath(objects);
+	if (!adapterPath) throw new Error('No Bluetooth adapter');
+	return adapterPath.slice(0, adapterPath.lastIndexOf('/'));
+}
+
+function devicePath(prefix: string, address: string): string {
+	return `${prefix}/dev_${address.toUpperCase().replaceAll(':', '_')}`;
+}
+
+function prop<T>(device: Record<string, Variant>, key: string): T | undefined {
+	return device[key]?.value as T | undefined;
+}
+
+function isOn(device: Record<string, Variant>, key: string): boolean {
+	return prop<boolean>(device, key) === true;
+}
+
+function deviceFrom(device: Record<string, Variant>, address: string): BluetoothDeviceEntry {
+	const alias = prop<string>(device, 'Alias');
+	return {
+		address,
+		alias: alias || address,
+		paired: isOn(device, 'Paired'),
+		connected: isOn(device, 'Connected'),
+		trusted: isOn(device, 'Trusted'),
+		icon: prop<string>(device, 'Icon') ?? null
+	};
+}
+
+function deviceEntry(
+	interfaces: Record<string, Record<string, Variant>>
+): BluetoothDeviceEntry | undefined {
+	const device = interfaces['org.bluez.Device1'];
+	if (!device) return undefined;
+	const address = prop<string>(device, 'Address');
+	if (typeof address !== 'string') return undefined;
+	return deviceFrom(device, address);
+}
+
+function devicesOf(objects: ManagedObjects): BluetoothDeviceEntry[] {
+	return Object.values(objects)
+		.map(deviceEntry)
+		.filter((device): device is BluetoothDeviceEntry => device !== undefined)
+		.sort((a, b) => a.alias.localeCompare(b.alias));
+}
+
+function adapterState(objects: ManagedObjects): BluetoothAdapterState | undefined {
+	const adapterPath = findAdapterPath(objects);
+	if (!adapterPath) return undefined;
+	const adapter = objects[adapterPath]['org.bluez.Adapter1'];
+	return {
+		available: true,
+		powered: prop<boolean>(adapter, 'Powered') === true,
+		discovering: prop<boolean>(adapter, 'Discovering') === true,
+		devices: devicesOf(objects)
+	};
 }
 
 /** The current Bluetooth state, `available: false` whenever there is none. */
-export async function bluetoothState(): Promise<BluetoothState> {
+export async function bluetoothState(): Promise<BluetoothAdapterState> {
 	if (!(await bluezPresent())) return UNAVAILABLE;
 	try {
 		const objects = await managedObjects();
-		const adapterPath = findAdapterPath(objects);
-		if (!adapterPath) return UNAVAILABLE;
-		const adapter = objects[adapterPath]['org.bluez.Adapter1'];
-		const powered = adapter['Powered']?.value === true;
-		const discovering = adapter['Discovering']?.value === true;
-		return { available: true, powered, discovering, devices: devicesOf(objects) };
+		return adapterState(objects) ?? UNAVAILABLE;
 	} catch {
 		return UNAVAILABLE;
 	}
@@ -138,9 +173,7 @@ let publishTimer: ReturnType<typeof setTimeout> | undefined;
 
 function publishSoon() {
 	clearTimeout(publishTimer);
-	publishTimer = setTimeout(() => {
-		void bluetoothPubSub.publish(BLUETOOTH_EVENT);
-	}, 250);
+	publishTimer = setTimeout(() => void bluetoothPubSub.publish(BLUETOOTH_EVENT), 250);
 }
 
 export async function setBluetoothPower(powered: boolean): Promise<void> {
@@ -155,12 +188,16 @@ export async function setBluetoothPower(powered: boolean): Promise<void> {
 	publishSoon();
 }
 
+function adapterPath(objects: ManagedObjects): string {
+	const path = findAdapterPath(objects);
+	if (!path) throw new Error('No Bluetooth adapter');
+	return path;
+}
+
 export async function startBluetoothDiscovery(): Promise<void> {
 	const objects = await managedObjects();
-	const adapterPath = findAdapterPath(objects);
-	if (!adapterPath) throw new Error('No Bluetooth adapter');
-	const adapter = await iface<{ StartDiscovery(): Promise<void>; StopDiscovery(): Promise<void> }>(
-		adapterPath,
+	const adapter = await iface<{ StartDiscovery(): Promise<void> }>(
+		adapterPath(objects),
 		'org.bluez.Adapter1'
 	);
 	await adapter.StartDiscovery();
@@ -177,22 +214,12 @@ export async function startBluetoothDiscovery(): Promise<void> {
 export async function stopBluetoothDiscovery(): Promise<void> {
 	clearTimeout(discoveryTimer);
 	const objects = await managedObjects();
-	const adapterPath = findAdapterPath(objects);
-	if (!adapterPath) return;
 	const adapter = await iface<{ StopDiscovery(): Promise<void> }>(
-		adapterPath,
+		adapterPath(objects),
 		'org.bluez.Adapter1'
 	);
 	await adapter.StopDiscovery().catch(() => {});
 	publishSoon();
-}
-
-// The adapter's own path, not hardcoded hci0, for the device lookup below.
-async function adapterPrefix(): Promise<string> {
-	const objects = await managedObjects();
-	const adapterPath = findAdapterPath(objects);
-	if (!adapterPath) throw new Error('No Bluetooth adapter');
-	return adapterPath.slice(0, adapterPath.lastIndexOf('/'));
 }
 
 function withTimeout<T>(work: Promise<T>, ms: number, gaveUp: () => void): Promise<T> {
@@ -207,14 +234,17 @@ function withTimeout<T>(work: Promise<T>, ms: number, gaveUp: () => void): Promi
 	]);
 }
 
+function deviceInterface<T>(path: string): Promise<T> {
+	return iface<T>(path, 'org.bluez.Device1');
+}
+
 export async function pairBluetoothDevice(address: string): Promise<void> {
-	const prefix = await adapterPrefix();
-	const path = `${prefix}/dev_${address.toUpperCase().replaceAll(':', '_')}`;
-	const device = await iface<{
+	const prefix = await adapterPrefix(await managedObjects());
+	const device = await deviceInterface<{
 		Pair(): Promise<void>;
 		CancelPairing(): Promise<void>;
 		Set(iface: string, name: string, value: Variant): Promise<void>;
-	}>(path, 'org.bluez.Device1');
+	}>(devicePath(prefix, address));
 	// Pairing HID controllers with NoInputNoOutput needs no input on either
 	// end, so this either settles or times out; a stuck pairing is cancelled.
 	await withTimeout(
@@ -227,12 +257,11 @@ export async function pairBluetoothDevice(address: string): Promise<void> {
 }
 
 export async function connectBluetoothDevice(address: string): Promise<void> {
-	const prefix = await adapterPrefix();
-	const path = `${prefix}/dev_${address.toUpperCase().replaceAll(':', '_')}`;
-	const device = await iface<{ Connect(): Promise<void>; Disconnect(): Promise<void> }>(
-		path,
-		'org.bluez.Device1'
-	);
+	const prefix = await adapterPrefix(await managedObjects());
+	const device = await deviceInterface<{
+		Connect(): Promise<void>;
+		Disconnect(): Promise<void>;
+	}>(devicePath(prefix, address));
 	await withTimeout(
 		device.Connect(),
 		CONNECT_TIMEOUT_MS,
@@ -242,28 +271,26 @@ export async function connectBluetoothDevice(address: string): Promise<void> {
 }
 
 export async function disconnectBluetoothDevice(address: string): Promise<void> {
-	const prefix = await adapterPrefix();
-	const path = `${prefix}/dev_${address.toUpperCase().replaceAll(':', '_')}`;
-	const device = await iface<{ Disconnect(): Promise<void> }>(path, 'org.bluez.Device1');
+	const prefix = await adapterPrefix(await managedObjects());
+	const device = await deviceInterface<{ Disconnect(): Promise<void> }>(
+		devicePath(prefix, address)
+	);
 	await device.Disconnect();
 	publishSoon();
 }
 
 export async function removeBluetoothDevice(address: string): Promise<void> {
 	const objects = await managedObjects();
-	const adapterPath = findAdapterPath(objects);
-	if (!adapterPath) throw new Error('No Bluetooth adapter');
+	const path = adapterPath(objects);
 	const adapter = await iface<{ RemoveDevice(path: string): Promise<void> }>(
-		adapterPath,
+		path,
 		'org.bluez.Adapter1'
 	);
-	const prefix = adapterPath.slice(0, adapterPath.lastIndexOf('/'));
-	await adapter.RemoveDevice(`${prefix}/dev_${address.toUpperCase().replaceAll(':', '_')}`);
+	const prefix = path.slice(0, path.lastIndexOf('/'));
+	await adapter.RemoveDevice(devicePath(prefix, address));
 	publishSoon();
 }
 
-// The pairing agent: accepts without interaction, which is what controllers
-// want (they have no display or keypad). Exported once per server start.
 // The agent BlueZ asks during pairing. Accepting without interaction is what
 // HID controllers want: they have no display or keypad, so any question
 // BlueZ could ask has no answer to wait for anyway.
@@ -305,8 +332,40 @@ PairingAgent.configureMembers({
 	}
 });
 
-function exportAgent(): void {
+function registerAgent(): void {
 	bus?.export(AGENT_PATH, new PairingAgent());
+}
+
+type SignalEmitter = {
+	on(event: string, listener: (...args: unknown[]) => void): void;
+};
+
+// PropertiesChanged arrives from any BlueZ object (device, adapter), so the
+// watch is set up per path and only the interfaces that change the settings
+// page's state are republished.
+async function watchProperties(path: string): Promise<void> {
+	const props = await iface<SignalEmitter>(path, PROPS);
+	props.on('PropertiesChanged', (...args: unknown[]) => {
+		const ifaceName = args[0];
+		if (ifaceName === 'org.bluez.Device1' || ifaceName === 'org.bluez.Adapter1') publishSoon();
+	});
+}
+
+async function watchObjectManager(): Promise<void> {
+	const objectManager = await iface<SignalEmitter>(
+		BLUEZ_ROOT,
+		'org.freedesktop.DBus.ObjectManager'
+	);
+	objectManager.on('InterfacesAdded', () => publishSoon());
+	objectManager.on('InterfacesRemoved', () => publishSoon());
+}
+
+async function watchKnownObjects(objects: ManagedObjects): Promise<void> {
+	const adapterPath = findAdapterPath(objects);
+	if (adapterPath) await watchProperties(adapterPath);
+	for (const [path, interfaces] of Object.entries(objects)) {
+		if (interfaces['org.bluez.Device1']) await watchProperties(path).catch(() => {});
+	}
 }
 
 /**
@@ -319,42 +378,16 @@ export async function startBluetoothWatch(): Promise<void> {
 	watchStarted = true;
 	if (!(await bluezPresent())) return;
 	try {
-		exportAgent();
+		const objects = await managedObjects();
+		registerAgent();
 		const manager = await iface<{
 			RegisterAgent(path: string, capability: string): Promise<void>;
 			RequestDefaultAgent(path: string): Promise<void>;
 		}>('/org/bluez', 'org.bluez.AgentManager1');
 		await manager.RegisterAgent(AGENT_PATH, AGENT_CAPABILITY);
 		await manager.RequestDefaultAgent(AGENT_PATH).catch(() => {});
-
-		const objectManager = await iface<{
-			on(event: 'InterfacesAdded', listener: (path: string, interfaces: unknown) => void): void;
-			on(event: 'InterfacesRemoved', listener: (path: string, interfaces: unknown) => void): void;
-		}>(BLUEZ_ROOT, 'org.freedesktop.DBus.ObjectManager');
-		objectManager.on('InterfacesAdded', () => publishSoon());
-		objectManager.on('InterfacesRemoved', () => publishSoon());
-
-		// PropertiesChanged arrives from any BlueZ object (device, adapter),
-		// so it is taken from one proxy of each kind and matched by interface
-		// name: device connection and pairing show as device changes, the
-		// adapter's power and discovery as adapter ones.
-		const objects = await managedObjects();
-		const adapterPath = findAdapterPath(objects);
-		const watchProps = async (path: string) => {
-			const props = await iface<{
-				on(
-					event: 'PropertiesChanged',
-					listener: (ifaceName: string, changed: unknown, invalidated: unknown) => void
-				): void;
-			}>(path, PROPS);
-			props.on('PropertiesChanged', (ifaceName) => {
-				if (ifaceName === 'org.bluez.Device1' || ifaceName === 'org.bluez.Adapter1') publishSoon();
-			});
-		};
-		if (adapterPath) await watchProps(adapterPath);
-		for (const [path, interfaces] of Object.entries(objects)) {
-			if (interfaces['org.bluez.Device1']) await watchProps(path).catch(() => {});
-		}
+		await watchObjectManager();
+		await watchKnownObjects(objects);
 	} catch {
 		// A box where the agent can't be registered can still list and manage
 		// devices; only interactive pairing from the TV would fail.

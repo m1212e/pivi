@@ -32,17 +32,43 @@ function toGraphqlSubtitleTracks(
 
 type ResolvedStream = Awaited<ReturnType<typeof resolveStreamCached>>;
 
+// Which player controls an app leaves on, see @pivi/sdk/protocol's
+// playerControlsSchema. Every flag it doesn't mention is on.
+function controlFlags(stream: ResolvedStream) {
+	const control = (key: keyof NonNullable<ResolvedStream['controls']>) =>
+		stream.controls?.[key] ?? true;
+	return {
+		controlSeek: control('seek'),
+		controlSeekButtons: control('seekButtons'),
+		controlPlayPause: control('playPause'),
+		controlVolume: control('volume'),
+		controlSubtitles: control('subtitles'),
+		controlQuality: control('quality')
+	};
+}
+
+// What the stream itself says, with the feature gates the host owns: only
+// an app that can deliver chat or take input gets to say so here.
+// A stream flag the host gates on a manifest feature: only an app that can
+// deliver it gets to say so, whatever the stream claims.
+function gated(features: readonly string[], feature: string, value: boolean | undefined): boolean {
+	return features.includes(feature) && (value ?? false);
+}
+
+function streamFlags(stream: ResolvedStream, features: readonly string[]) {
+	return {
+		live: stream.live ?? false,
+		chat: gated(features, 'chat', stream.chat),
+		gameInput: gated(features, 'input', stream.gameInput)
+	};
+}
+
 function toGraphqlPlaybackInfo(stream: ResolvedStream, features: readonly string[]) {
 	const { title, duration, audioUrl, vcodec, acodec, videoContainer, audioContainer } = stream;
-	const has = (feature: string) => features.includes(feature);
 	return {
 		title,
 		duration,
-		live: stream.live ?? false,
-		// Only when the app can deliver it, whatever the stream claims.
-		chat: has('chat') && (stream.chat ?? false),
-		// The player forwards raw input only when the app can receive it.
-		gameInput: has('input') && (stream.gameInput ?? false),
+		...streamFlags(stream, features),
 		direct: !audioUrl,
 		vcodec,
 		acodec: acodec ?? null,
@@ -50,13 +76,7 @@ function toGraphqlPlaybackInfo(stream: ResolvedStream, features: readonly string
 		audioContainer: audioContainer ?? null,
 		qualities: stream.qualities ?? [],
 		subtitleTracks: toGraphqlSubtitleTracks(stream.subtitleTracks),
-		// Flags the app left out are on.
-		controlSeek: stream.controls?.seek ?? true,
-		controlSeekButtons: stream.controls?.seekButtons ?? true,
-		controlPlayPause: stream.controls?.playPause ?? true,
-		controlVolume: stream.controls?.volume ?? true,
-		controlSubtitles: stream.controls?.subtitles ?? true,
-		controlQuality: stream.controls?.quality ?? true
+		...controlFlags(stream)
 	};
 }
 

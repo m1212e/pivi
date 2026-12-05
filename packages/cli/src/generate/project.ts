@@ -72,42 +72,9 @@ export async function resolveStream(sessionId: string): Promise<ResolvedStream> 
 	}`;
 }
 
-function mainFile(o: InitOptions) {
-	const has = (f: string) => o.features.includes(f as never);
-	const imports = ["import { defineApp } from '@pivi/sdk/app';"];
-	if (has('screen')) imports.push("import type { UiNode } from '@pivi/sdk/ui';");
-	if (has('playback')) imports.push("import { resolveStream } from './service';");
-
-	const screen = has('screen')
-		? `
-const SCREEN_ID = 'main';
-
-// A screen is data: a tree of the shell's own nodes. The host renders it and owns focus and the
-// remote. Node types are in node_modules/@pivi/sdk/src/ui.ts.
-function mainScreen(): UiNode {
-	return {
-		type: 'container',
-		direction: 'column',
-		center: true,
-		children: [
-			{ type: 'text', variant: 'headline', value: '${o.name}' },
-			{ type: 'text', variant: 'body', value: 'Replace this screen with your app.' },
-			{ type: 'button', label: 'Reload', onSelect: 'reload', size: 'lg' }
-		]
-	};
-}
-`
-		: '';
-
-	const publish: string[] = [];
-	if (has('dashboard')) {
-		publish.push(`// Cards for the home screen. Example:
-		// { kind: 'suggestion', id: 'a', title: 'Title', meta: 'Channel', image: 'https://…', action: { type: 'session', sessionId: 'a' } }
-		app.publishDashboard({ cards: [] });`);
-	}
-	if (has('screen'))
-		publish.push('app.publishScreen({ screenId: SCREEN_ID, root: mainScreen() });');
-
+// The handlers the features add, each behind its manifest feature so the
+// generated app only stubs what it declared.
+function featureHandlers(has: (feature: string) => boolean): string[] {
 	const handlers: string[] = [];
 	handlers.push(`// The host lets the app publish from now on. Start loading data here.
 		onActivate() {
@@ -148,6 +115,46 @@ function mainScreen(): UiNode {
 			app.log('info', \`\${events.length} input events for \${sessionId}\`);
 		}`);
 	}
+	return handlers;
+}
+
+function mainFile(o: InitOptions) {
+	const has = (f: string) => o.features.includes(f as never);
+	const imports = ["import { defineApp } from '@pivi/sdk/app';"];
+	if (has('screen')) imports.push("import type { UiNode } from '@pivi/sdk/ui';");
+	if (has('playback')) imports.push("import { resolveStream } from './service';");
+
+	const screen = has('screen')
+		? `
+const SCREEN_ID = 'main';
+
+// A screen is data: a tree of the shell's own nodes. The host renders it and owns focus and the
+// remote. Node types are in node_modules/@pivi/sdk/src/ui.ts.
+function mainScreen(): UiNode {
+	return {
+		type: 'container',
+		direction: 'column',
+		center: true,
+		children: [
+			{ type: 'text', variant: 'headline', value: '${o.name}' },
+			{ type: 'text', variant: 'body', value: 'Replace this screen with your app.' },
+			{ type: 'button', label: 'Reload', onSelect: 'reload', size: 'lg' }
+		]
+	};
+}
+`
+		: '';
+
+	const publish: string[] = [];
+	if (has('dashboard')) {
+		publish.push(`// Cards for the home screen. Example:
+		// { kind: 'suggestion', id: 'a', title: 'Title', meta: 'Channel', image: 'https://…', action: { type: 'session', sessionId: 'a' } }
+		app.publishDashboard({ cards: [] });`);
+	}
+	if (has('screen'))
+		publish.push('app.publishScreen({ screenId: SCREEN_ID, root: mainScreen() });');
+
+	const handlers = featureHandlers(has);
 
 	return `${imports.join('\n')}
 ${screen}

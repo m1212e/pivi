@@ -38,6 +38,7 @@
 	import { SEEK_STEP_SECONDS } from '#lib/playback/seek';
 	import { createSkipController } from '#lib/playback/skipController.svelte';
 	import { createGamepadStream } from '#lib/input/gamepads.svelte';
+	import { createInputForwarder } from '#lib/input/inputForwarder';
 	import { toSubtitleTracks } from '#lib/playback/subtitles';
 	import { createSessionUrls, nextSessionHref } from '#lib/playback/urls';
 	import { browserStorage } from '#lib/storage';
@@ -385,37 +386,12 @@
 	});
 	onDestroy(() => (launchBackdrop.url = null));
 
-	// Gamepad snapshots go to the app at the display's frame rate, each batch
-	// one POST, until the player closes. A request that fails twice in a row
-	// stops the stream: the app is gone, and replaying input into a dead
-	// endpoint buys nothing.
-	let inputFailures = 0;
+	// Gamepad snapshots go to the app at the display's frame rate, one POST
+	// per batch, until the player closes (or the app stops taking input, see
+	// #lib/input/inputForwarder).
 	if (gameInput) {
-		const stopStream = createGamepadStream({
-			send: async (events) => {
-				try {
-					const response = await fetch(
-						`/api/input/${encodeURIComponent(appId)}/${encodeURIComponent(sessionId)}`,
-						{
-							method: 'POST',
-							headers: { 'content-type': 'application/json' },
-							body: JSON.stringify({ events })
-						}
-					);
-					// 404 is the app not taking input (stopped, feature gone),
-					// which is final like an error.
-					if (!response.ok) {
-						if (++inputFailures >= 2 || response.status === 404) return false;
-						return true;
-					}
-					inputFailures = 0;
-					return true;
-				} catch {
-					return ++inputFailures >= 2 ? false : true;
-				}
-			}
-		});
-		onDestroy(stopStream);
+		const forwarder = createInputForwarder(appId, sessionId);
+		onDestroy(createGamepadStream({ send: (events) => forwarder.send(events) }));
 	}
 </script>
 

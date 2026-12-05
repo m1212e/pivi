@@ -9,7 +9,7 @@
 // filter in deploy/pivi-server.mjs). The per-session rate below is the
 // backstop for anything else reaching it, so a flood can't keep an app busy.
 import { error } from '@sveltejs/kit';
-import { inputEventsParamsSchema } from '@pivi/sdk/protocol';
+import { inputEventsParamsSchema, type InputEvent } from '@pivi/sdk/protocol';
 import { getApp } from '#api/apps/manager';
 import type { RequestHandler } from './$types';
 
@@ -34,19 +34,16 @@ function allowed(key: string): boolean {
 	return true;
 }
 
+// Parsing its own function so the route itself stays readable (and small).
+async function readBatch(request: Request): Promise<InputEvent[]> {
+	const parsed = bodySchema.safeParse(await request.json().catch(() => null));
+	if (!parsed.success) error(400, 'Malformed input batch');
+	return parsed.data.events;
+}
+
 export const POST: RequestHandler = async ({ params, request }) => {
 	const appId = params.appId;
 	const sessionId = params.sessionId;
-
-	let body: unknown;
-	try {
-		body = await request.json();
-	} catch {
-		error(400, 'Expected a JSON body');
-	}
-
-	const parsed = bodySchema.safeParse(body);
-	if (!parsed.success) error(400, 'Malformed input batch');
 
 	const key = `${appId}:${sessionId}`;
 	if (!allowed(key)) error(429, 'Too many input batches');
@@ -54,6 +51,6 @@ export const POST: RequestHandler = async ({ params, request }) => {
 	const app = await getApp(appId);
 	if (!app.manifest.features.includes('input')) error(404, 'This app takes no game input');
 
-	app.sendInputEvents({ sessionId, events: parsed.data.events });
+	app.sendInputEvents({ sessionId, events: await readBatch(request) });
 	return new Response(null, { status: 204 });
 };

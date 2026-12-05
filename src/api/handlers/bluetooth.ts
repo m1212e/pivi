@@ -10,12 +10,12 @@ import {
 	setBluetoothPower,
 	startBluetoothDiscovery,
 	stopBluetoothDiscovery,
-	type BluetoothState
+	type BluetoothAdapterState
 } from '../bluetooth';
 import { BLUETOOTH_EVENT, bluetoothPubSub } from '../bluetoothPubsub';
 
-const BluetoothDeviceRef = schemaBuilder
-	.objectRef<BluetoothState['devices'][number]>('BluetoothDevice')
+const BluetoothDeviceEntryRef = schemaBuilder
+	.objectRef<BluetoothAdapterState['devices'][number]>('BluetoothDevice')
 	.implement({
 		fields: (t) => ({
 			address: t.exposeString('address'),
@@ -27,12 +27,12 @@ const BluetoothDeviceRef = schemaBuilder
 		})
 	});
 
-const BluetoothRef = schemaBuilder.objectRef<BluetoothState>('BluetoothState').implement({
+const BluetoothRef = schemaBuilder.objectRef<BluetoothAdapterState>('BluetoothState').implement({
 	fields: (t) => ({
 		available: t.exposeBoolean('available'),
 		powered: t.exposeBoolean('powered'),
 		discovering: t.exposeBoolean('discovering'),
-		devices: t.expose('devices', { type: [BluetoothDeviceRef] })
+		devices: t.expose('devices', { type: [BluetoothDeviceEntryRef] })
 	})
 });
 
