@@ -18,7 +18,12 @@ export const permissionKeySchema = z.enum([
 	'storage',
 	// Disposable state, mounted at /cache. The host may wipe it at any time
 	// (updates, low disk, the user asking), so an app can't rely on it.
-	'cache'
+	'cache',
+	// Game streaming to the local network: TCP and UDP to private addresses,
+	// exactly the GameStream port range 47984-48010, nothing else. A separate
+	// permission because `network` is web-only (https to declared domains)
+	// and a game host has neither.
+	'lan'
 ]);
 export type PermissionKey = z.infer<typeof permissionKeySchema>;
 
@@ -36,7 +41,13 @@ export const featureSchema = z.enum([
 	// Reports skippable stretches of a stream (resolveSkipSegments).
 	'skipSegments',
 	// Live chat for streams that say so (host/openChat, app/chatMessages).
-	'chat'
+	'chat',
+	// Pushes real-time video frames to the host for a stream that resolved
+	// with `gameStream` instead of a video URL (app/gameStreamFrame).
+	'gamestream',
+	// Receives gamepad, keyboard and mouse input for streams that say so
+	// (host/inputEvents).
+	'input'
 	// There's no dedicated sign-in feature: an app that needs one shows it
 	// as part of its own 'screen' content (a code or link, a button whose
 	// action is `openOnPhone`, see dashboard.ts's AppAction) and handles the
@@ -50,7 +61,9 @@ export const FEATURE_DESCRIPTIONS: Record<Feature, string> = {
 	screen: 'its own pages (browse, search, settings)',
 	playback: 'plays video',
 	skipSegments: 'sponsor and intro skipping',
-	chat: 'live chat beside a stream'
+	chat: 'live chat beside a stream',
+	input: 'gamepad, keyboard and mouse input for streams that ask for it',
+	gamestream: 'real-time video frames it captures or receives itself'
 };
 
 /** An app id: lowercase letters, digits and dashes, starting with a letter or digit. */

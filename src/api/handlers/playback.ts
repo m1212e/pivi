@@ -32,14 +32,64 @@ function toGraphqlSubtitleTracks(
 
 type ResolvedStream = Awaited<ReturnType<typeof resolveStreamCached>>;
 
-function toGraphqlPlaybackInfo(stream: ResolvedStream, chatFeature: boolean) {
+// Which player controls an app leaves on, see @pivi/sdk/protocol's
+// playerControlsSchema. Every flag it doesn't mention is on.
+function controlFlags(stream: ResolvedStream) {
+	const control = (key: keyof NonNullable<ResolvedStream['controls']>) =>
+		stream.controls?.[key] ?? true;
+	return {
+		controlSeek: control('seek'),
+		controlSeekButtons: control('seekButtons'),
+		controlPlayPause: control('playPause'),
+		controlVolume: control('volume'),
+		controlSubtitles: control('subtitles'),
+		controlQuality: control('quality')
+	};
+}
+
+// What the stream itself says, with the feature gates the host owns: only
+// an app that can deliver chat or take input gets to say so here.
+// A stream flag the host gates on a manifest feature: only an app that can
+// deliver it gets to say so, whatever the stream claims.
+function gated(features: readonly string[], feature: string, value: boolean | undefined): boolean {
+	return features.includes(feature) && (value ?? false);
+}
+
+// The game stream's shape, flattened into nullable fields for the generated
+// client: only an app with the feature may push frames at all.
+function gameStreamField<T>(
+	gameStream: ResolvedStream['gameStream'],
+	pick: (stream: NonNullable<ResolvedStream['gameStream']>) => T
+): T | null {
+	return gameStream ? pick(gameStream) : null;
+}
+
+function gameStreamFields(stream: ResolvedStream, features: readonly string[]) {
+	// Without the feature nothing of the sort is published, whatever the
+	// stream claims.
+	const gameStream = features.includes('gamestream') ? stream.gameStream : undefined;
+	return {
+		gameStreamCodec: gameStreamField(gameStream, (entry) => entry.codec),
+		gameStreamWidth: gameStreamField(gameStream, (entry) => entry.width),
+		gameStreamHeight: gameStreamField(gameStream, (entry) => entry.height),
+		gameStreamFps: gameStreamField(gameStream, (entry) => entry.fps)
+	};
+}
+
+function streamFlags(stream: ResolvedStream, features: readonly string[]) {
+	return {
+		live: stream.live ?? false,
+		chat: gated(features, 'chat', stream.chat),
+		gameInput: gated(features, 'input', stream.gameInput)
+	};
+}
+
+function toGraphqlPlaybackInfo(stream: ResolvedStream, features: readonly string[]) {
 	const { title, duration, audioUrl, vcodec, acodec, videoContainer, audioContainer } = stream;
 	return {
 		title,
 		duration,
-		live: stream.live ?? false,
-		// Only when the app can deliver it, whatever the stream claims.
-		chat: chatFeature && (stream.chat ?? false),
+		...streamFlags(stream, features),
 		direct: !audioUrl,
 		vcodec,
 		acodec: acodec ?? null,
@@ -47,13 +97,8 @@ function toGraphqlPlaybackInfo(stream: ResolvedStream, chatFeature: boolean) {
 		audioContainer: audioContainer ?? null,
 		qualities: stream.qualities ?? [],
 		subtitleTracks: toGraphqlSubtitleTracks(stream.subtitleTracks),
-		// Flags the app left out are on.
-		controlSeek: stream.controls?.seek ?? true,
-		controlSeekButtons: stream.controls?.seekButtons ?? true,
-		controlPlayPause: stream.controls?.playPause ?? true,
-		controlVolume: stream.controls?.volume ?? true,
-		controlSubtitles: stream.controls?.subtitles ?? true,
-		controlQuality: stream.controls?.quality ?? true
+		...gameStreamFields(stream, features),
+		...controlFlags(stream)
 	};
 }
 
@@ -80,6 +125,7 @@ type AppPlaybackInfo = {
 	duration: number;
 	live: boolean;
 	chat: boolean;
+	gameInput: boolean;
 	direct: boolean;
 	vcodec: string;
 	acodec: string | null;
@@ -93,6 +139,12 @@ type AppPlaybackInfo = {
 	controlVolume: boolean;
 	controlSubtitles: boolean;
 	controlQuality: boolean;
+	// A frame-pushed game stream instead of a video URL, see
+	// routes/api/gamestream. All four are null for a regular stream.
+	gameStreamCodec: string | null;
+	gameStreamWidth: number | null;
+	gameStreamHeight: number | null;
+	gameStreamFps: number | null;
 };
 
 const AppPlaybackInfoRef = schemaBuilder.objectRef<AppPlaybackInfo>('AppPlaybackInfo').implement({
@@ -103,6 +155,9 @@ const AppPlaybackInfoRef = schemaBuilder.objectRef<AppPlaybackInfo>('AppPlayback
 		live: t.exposeBoolean('live'),
 		// The player offers a chat toggle, see the appChat subscription.
 		chat: t.exposeBoolean('chat'),
+		// The player forwards raw gamepad input while it shows the stream,
+		// see routes/api/input and @pivi/sdk/protocol's inputEventsNotification.
+		gameInput: t.exposeBoolean('gameInput'),
 		// Mirrors the streaming proxy's fast path check (no separate audio
 		// URL) so the player can show whether it plays from the source directly.
 		direct: t.exposeBoolean('direct'),
@@ -120,6 +175,12 @@ const AppPlaybackInfoRef = schemaBuilder.objectRef<AppPlaybackInfo>('AppPlayback
 		controlVolume: t.exposeBoolean('controlVolume'),
 		controlSubtitles: t.exposeBoolean('controlSubtitles'),
 		controlQuality: t.exposeBoolean('controlQuality'),
+		// The player renders these itself, see routes/api/gamestream. Null
+		// fields mean the stream is a regular one.
+		gameStreamCodec: t.exposeString('gameStreamCodec', { nullable: true }),
+		gameStreamWidth: t.exposeInt('gameStreamWidth', { nullable: true }),
+		gameStreamHeight: t.exposeInt('gameStreamHeight', { nullable: true }),
+		gameStreamFps: t.exposeInt('gameStreamFps', { nullable: true }),
 		subtitleTracks: t.field({
 			type: [AppSubtitleTrackRef],
 			resolve: (parent) => parent.subtitleTracks
@@ -163,7 +224,7 @@ schemaBuilder.queryFields((t) => ({
 				maxHeight: args.maxHeight ?? undefined,
 				codecs: knownCodecs(args.codecs ?? [])
 			});
-			return toGraphqlPlaybackInfo(stream, app.manifest.features.includes('chat'));
+			return toGraphqlPlaybackInfo(stream, app.manifest.features);
 		}
 	}),
 	appNextSession: t.field({

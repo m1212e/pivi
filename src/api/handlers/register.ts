@@ -7,6 +7,7 @@ import { startWifiProvisioning } from '../wifiBootstrap';
 import { startAppHost } from '../apps/lifecycle';
 import { startPairingRelay } from '../ws/relay';
 import { startNetworkSampling } from '../networkStats';
+import { startBluetoothWatch } from '../bluetooth';
 // Each import registers its GraphQL fields on the schema builder as a side effect.
 import './user';
 import './pairing';
@@ -22,6 +23,7 @@ import './power';
 import './display';
 import './networkStats';
 import './audio';
+import './bluetooth';
 
 // Background work stays off during build, where the db is mocked and nothing
 // should bind a port.
@@ -29,6 +31,9 @@ if (!building) {
 	startPairingRelay();
 	startDeviceCleanupSchedule();
 	startAppHost();
+	// Registers the Bluetooth pairing agent, only when there is a BlueZ to
+	// talk to (see bluetooth.ts).
+	void startBluetoothWatch();
 	// Runs in the background so the first request doesn't wait on
 	// NetworkManager. The /wifi screen asks for state itself.
 	startWifiProvisioning();

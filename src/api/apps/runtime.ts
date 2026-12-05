@@ -47,7 +47,11 @@ import {
 	chatMessagesNotification,
 	chatMessagesParamsSchema,
 	closeChatNotification,
+	closeGameStreamNotification,
+	gameStreamFrameNotification,
+	gameStreamFrameParamsSchema,
 	localeNotification,
+	openGameStreamNotification,
 	openChatNotification,
 	resolveLiveStatusRequest,
 	resolveLiveStatusResultSchema,
@@ -63,6 +67,8 @@ import {
 	resolveNextResultSchema,
 	resolveSkipSegmentsRequest,
 	resolveSkipSegmentsResultSchema,
+	inputEventsNotification,
+	type InputEventsParams,
 	pingRequest,
 	resolveStreamRequest,
 	shutdownNotification,
@@ -70,6 +76,7 @@ import {
 	uiEventNotification,
 	type ChatBatch,
 	type ChatMessage,
+	type GameStreamFrame,
 	type ResolvedStream,
 	type SkipSegment,
 	type VideoCodec
@@ -78,6 +85,7 @@ import { dashboardContributionSchema } from '@pivi/sdk/dashboard';
 import { appScreenSchema } from '@pivi/sdk/ui';
 import { sanitizeChat, sanitizeDashboard, sanitizeScreen } from './sanitize';
 import { applyChatBatch } from '#lib/chat/removals';
+import { gameStreamEventKey, gameStreamPubSub } from './events';
 import { isPhoneSafeUrl } from '#lib/remote/remoteProtocol';
 import type { RunningSandbox, SandboxHandlers } from './sandbox/types';
 
@@ -94,6 +102,10 @@ export type AppInstance = {
 	getDashboard(): DashboardContribution | undefined;
 	getScreen(screenId: string): AppScreen | undefined;
 	sendUiEvent(event: UiEvent): void;
+	// Forwards a batch of gamepad/keyboard/mouse input to an `input` app, see
+	// inputEventsNotification. Dropped for apps without the feature, so callers
+	// don't have to check.
+	sendInputEvents(params: InputEventsParams): void;
 	setLocale(locale: string): void;
 	// Asks for new dashboard cards, which arrive as a normal dashboard update.
 	refreshDashboard(): void;
@@ -105,6 +117,10 @@ export type AppInstance = {
 	// Starts showing a session's chat, returns the function that stops it.
 	// The app is only told on the first open and the last close.
 	openChat(sessionId: string): () => void;
+	// Starts rendering a session's game stream, returns the function that
+	// stops it. The app is told on the first open and the last close, and its
+	// frames in between are forwarded to the game stream pubsub.
+	openGameStream(sessionId: string): () => void;
 	// What arrived since the chat was opened, capped, so a player that joins
 	// late isn't empty.
 	chatBacklog(sessionId: string): ChatMessage[];
@@ -264,6 +280,10 @@ type PublishedState = {
 	dashboard?: DashboardContribution;
 	// Open chats by session id: how many players show it, and the latest lines.
 	chats: Map<string, { refs: number; messages: ChatMessage[] }>;
+	// Open game streams by session id: how many players render it, and the
+	// last frame's sequence number, so a late frame can be dropped instead of
+	// rendered out of order.
+	gameStreams: Map<string, { refs: number; lastSeq: number }>;
 	screens: Map<string, AppScreen>;
 	// Serialized size per screen id, for MAX_SCREEN_BYTES.
 	screenBytes: Map<string, number>;
@@ -341,6 +361,20 @@ function wireNotifications(
 		options.onChat?.(parsed.data.sessionId, batch);
 	});
 
+	connection.onNotification(gameStreamFrameNotification, (raw) => {
+		if (!supports(gameStreamFrameNotification)) return drop('a game stream frame');
+		const parsed = gameStreamFrameParamsSchema.safeParse(raw);
+		if (!parsed.success) return;
+		const open = published.gameStreams.get(parsed.data.sessionId);
+		if (!open) return;
+		// A frame that arrives late (a retransmit, a slow app) must not render
+		// after a newer one.
+		if (parsed.data.seq <= open.lastSeq) return;
+		open.lastSeq = parsed.data.seq;
+		const frame: GameStreamFrame = parsed.data;
+		void gameStreamPubSub.publish(gameStreamEventKey(manifest.id, frame.sessionId), frame);
+	});
+
 	let lastOpenOnPhone = -Infinity;
 	connection.onNotification(openOnPhoneNotification, (raw) => {
 		if (!supports(openOnPhoneNotification)) return drop('a link for the phone');
@@ -373,7 +407,8 @@ export async function loadApp(options: LoadAppOptions): Promise<AppInstance> {
 	const published: PublishedState = {
 		screens: new Map(),
 		screenBytes: new Map(),
-		chats: new Map()
+		chats: new Map(),
+		gameStreams: new Map()
 	};
 
 	const reader = new PushMessageReader();
@@ -597,15 +632,27 @@ export async function loadApp(options: LoadAppOptions): Promise<AppInstance> {
 			if (supports(uiEventNotification)) connection.sendNotification(uiEventNotification, event);
 		},
 
+		sendInputEvents(params) {
+			if (supports(inputEventsNotification)) {
+				connection.sendNotification(inputEventsNotification, params);
+			}
+		},
+
 		async resolveStream(sessionId, { maxHeight, codecs } = {}) {
 			if (!supports(resolveStreamRequest)) throw new Error('This app cannot play media');
-			return resolvedStreamSchema.parse(
+			const stream = resolvedStreamSchema.parse(
 				await request(
 					resolveStreamRequest,
 					{ sessionId, maxHeight, codecs },
 					watchdog.resolveStreamMs
 				)
 			);
+			// A stream is playable or a game stream, never both and never
+			// neither: anything else fails here rather than in the player.
+			if ((stream.videoUrl ? 1 : 0) + (stream.gameStream ? 1 : 0) !== 1) {
+				throw new Error('This app resolved neither a stream nor a game stream');
+			}
+			return stream;
 		},
 
 		async resolveSkipSegments(sessionId) {
@@ -658,6 +705,23 @@ export async function loadApp(options: LoadAppOptions): Promise<AppInstance> {
 				if (--chat.refs > 0) return;
 				published.chats.delete(sessionId);
 				if (!disposing) connection.sendNotification(closeChatNotification, { sessionId });
+			};
+		},
+
+		openGameStream(sessionId) {
+			if (!supports(openGameStreamNotification)) return () => {};
+			const gameStream = published.gameStreams.get(sessionId) ?? { refs: 0, lastSeq: -1 };
+			published.gameStreams.set(sessionId, gameStream);
+			if (gameStream.refs++ === 0) {
+				connection.sendNotification(openGameStreamNotification, { sessionId });
+			}
+			let closed = false;
+			return () => {
+				if (closed) return;
+				closed = true;
+				if (--gameStream.refs > 0) return;
+				published.gameStreams.delete(sessionId);
+				if (!disposing) connection.sendNotification(closeGameStreamNotification, { sessionId });
 			};
 		},
 

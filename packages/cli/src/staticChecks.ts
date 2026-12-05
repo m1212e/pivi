@@ -35,7 +35,9 @@ const IMPLEMENTS: Record<Feature, RegExp> = {
 	screen: /publishScreen/,
 	playback: /resolveStream/,
 	skipSegments: /resolveSkipSegments/,
-	chat: /onOpenChat|openChatNotification|sendChat|chatMessagesNotification/
+	chat: /onOpenChat|openChatNotification|sendChat|chatMessagesNotification/,
+	input: /onInputEvents|inputEventsNotification/,
+	gamestream: /onOpenGameStream|sendGameStreamFrame|gameStreamFrameNotification/
 };
 
 const error = (message: string): Finding => ({ level: 'error', message });

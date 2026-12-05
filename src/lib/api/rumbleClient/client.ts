@@ -46,7 +46,8 @@ export type AppDashboard = {
 	cards: () => AppCard[];
 };
 
-export type AppFeature = 'chat' | 'dashboard' | 'playback' | 'screen' | 'skipSegments';
+export type AppFeature =
+	'chat' | 'dashboard' | 'gamestream' | 'input' | 'playback' | 'screen' | 'skipSegments';
 
 export type AppForcedStop = {
 	appId: String;
@@ -121,6 +122,11 @@ export type AppPlaybackInfo = {
 	controlVolume: Boolean;
 	direct: Boolean;
 	duration: Float;
+	gameInput: Boolean;
+	gameStreamCodec: String | null;
+	gameStreamFps: Int | null;
+	gameStreamHeight: Int | null;
+	gameStreamWidth: Int | null;
 	live: Boolean;
 	qualities: Int[];
 	subtitleTracks: () => AppSubtitleTrack[];
@@ -187,6 +193,22 @@ export type BigIntWhereInputArgument = {
 	lte?: BigInt | null | undefined;
 	ne?: BigInt | null | undefined;
 	notIn?: BigInt[] | undefined;
+};
+
+export type BluetoothDevice = {
+	address: String;
+	alias: String;
+	connected: Boolean;
+	icon: String | null;
+	paired: Boolean;
+	trusted: Boolean;
+};
+
+export type BluetoothState = {
+	available: Boolean;
+	devices: () => BluetoothDevice[];
+	discovering: Boolean;
+	powered: Boolean;
 };
 
 export type Boolean = boolean;
@@ -396,22 +418,27 @@ export type Mutation = {
 	checkSystemUpdate: Boolean;
 	clearAppCache: (p: { appId: String }) => Boolean;
 	clearAppStorage: (p: { appId: String }) => Boolean;
+	connectBluetoothDevice: (p: { address: String }) => Boolean;
 	connectWifiNetwork: (p: {
 		hidden?: Boolean | null | undefined;
 		password?: String | null | undefined;
 		ssid: String;
 	}) => Boolean;
+	disconnectBluetoothDevice: (p: { address: String }) => Boolean;
 	dismissAppPreview: Boolean;
 	installApp: (p: { granted: String[] }) => Boolean;
 	installSystemUpdate: Boolean;
 	login: (p: { pin: String; username: String }) => Boolean;
 	openUrlOnPhone: (p: { url: String }) => Boolean;
+	pairBluetoothDevice: (p: { address: String }) => Boolean;
 	postponeSystemUpdate: Boolean;
 	powerOffDevice: Boolean;
 	previewAppInstall: (p: { image: String; publicKey?: String | null | undefined }) => Boolean;
 	rebootDevice: Boolean;
 	register: (p: { pin: String; username: String }) => Boolean;
 	rejectAppUpdate: (p: { appId: String }) => Boolean;
+	removeBluetoothDevice: (p: { address: String }) => Boolean;
+	scanBluetoothDevices: Boolean;
 	scanWifiNetworks: Boolean;
 	setAppAutoUpdate: (p: { appId: String; autoUpdate: Boolean }) => Boolean;
 	setAppEnabled: (p: { appId: String; enabled: Boolean }) => Boolean;
@@ -419,9 +446,11 @@ export type Mutation = {
 	setAudioMuted: (p: { muted: Boolean }) => Boolean;
 	setAudioOutput: (p: { name: String }) => Boolean;
 	setAudioVolume: (p: { volume: Float }) => Boolean;
+	setBluetoothPower: (p: { power: Boolean }) => Boolean;
 	setDisplayMode: (p: { mode: String }) => Boolean;
 	setProfileLocale: (p: { locale: String }) => Boolean;
 	signOut: Boolean;
+	stopBluetoothScan: Boolean;
 	turnOffTv: Boolean;
 	turnOnTv: Boolean;
 	uninstallApp: (p: { appId: String }) => Boolean;
@@ -489,6 +518,7 @@ export type Query = {
 	appSkipSegments: (p: { appId: String; sessionId: String }) => AppSkipSegment[];
 	apps: () => AppInfo[];
 	audioSettings: () => AudioSettings;
+	bluetoothState: () => BluetoothState;
 	displaySettings: () => DisplaySettings;
 	me: () => User | null;
 	network: () => Network;
@@ -547,6 +577,7 @@ export type Subscription = {
 	appManagement: () => AppManagement;
 	appScreen: (p: { appId: String; screenId: String }) => AppScreenData;
 	apps: () => AppInfo[];
+	bluetoothState: () => BluetoothState;
 	phoneConnection: () => PhoneConnection;
 	user: (p: { id: ID }) => User;
 	users: (p?: {
@@ -665,6 +696,7 @@ export const client = {
 			'appManagement',
 			'appScreen',
 			'apps',
+			'bluetoothState',
 			'phoneConnection',
 			'user',
 			'users',

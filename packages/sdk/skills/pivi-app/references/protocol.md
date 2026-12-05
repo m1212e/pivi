@@ -3,7 +3,7 @@
 
 JSON-RPC 2.0 over the container entrypoint’s stdin/stdout, one UTF-8 JSON message per line. stderr is the log stream; nothing else may be written to stdout.
 
-Features an app can declare in its manifest: `dashboard`, `screen`, `playback`, `skipSegments`, `chat`.
+Features an app can declare in its manifest: `dashboard`, `screen`, `playback`, `skipSegments`, `chat`, `gamestream`, `input`.
 The host only sends a request or notification whose feature the manifest declares, and drops
 what an app sends without declaring its feature. Methods without a feature are always on.
 
@@ -30,6 +30,10 @@ Every message is validated on arrival, so respect the size caps in `src/limits.t
 | `host/openChat` | host → app | notification | `chat` |
 | `host/closeChat` | host → app | notification | `chat` |
 | `app/chatMessages` | app → host | notification | `chat` |
+| `host/inputEvents` | host → app | notification | `input` |
+| `host/openGameStream` | host → app | notification | `gamestream` |
+| `host/closeGameStream` | host → app | notification | `gamestream` |
+| `app/gameStreamFrame` | app → host | notification | `gamestream` |
 
 In `defineApp`, notifications and requests from the host are handlers, and the app → host
 notifications are methods of the returned context.
@@ -321,7 +325,13 @@ Result:
 
 ```ts
 type Result = {
-  videoUrl: string;
+  videoUrl?: string;
+  gameStream?: {
+    codec: string;
+    width: number;
+    height: number;
+    fps: number;
+  };
   audioUrl?: string;
   vcodec: string;
   acodec?: string;
@@ -347,6 +357,7 @@ type Result = {
     quality?: boolean;
   };
   chat?: boolean;
+  gameInput?: boolean;
 }
 ```
 
@@ -467,5 +478,79 @@ type Params = {
     authorIds?: string[];
     all?: boolean;
   };
+}
+```
+
+### `host/inputEvents`
+
+From host, notification, feature `input`. Input events for a session whose stream said `gameInput: true`, while a player shows it. Batches arrive at the player’s frame rate; gamepad events are full state snapshots. Sent whether or not anything changed.
+
+Params:
+
+```ts
+type Params = {
+  sessionId: string;
+  events: ({
+    type: "gamepad";
+    index: number;
+    id: string;
+    buttons: boolean[];
+    axes: number[];
+  } | {
+    type: "key";
+    key: string;
+    down: boolean;
+  } | {
+    type: "mouseMove";
+    x: number;
+    y: number;
+  } | {
+    type: "mouseButton";
+    button: number;
+    down: boolean;
+  } | {
+    type: "mouseWheel";
+    delta: number;
+  })[];
+}
+```
+
+### `host/openGameStream`
+
+From host, notification, feature `gamestream`. A player started rendering a session whose stream resolved with `gameStream`. Start sending app/gameStreamFrame for it.
+
+Params:
+
+```ts
+type Params = {
+  sessionId: string;
+}
+```
+
+### `host/closeGameStream`
+
+From host, notification, feature `gamestream`. Nobody renders this session’s game stream anymore. Stop sending frames.
+
+Params:
+
+```ts
+type Params = {
+  sessionId: string;
+}
+```
+
+### `app/gameStreamFrame`
+
+From app, notification, feature `gamestream`. One encoded video frame, base64 Annex-B, sent at the frame rate and in order while the session’s game stream is open. Ignored for sessions that are not open.
+
+Params:
+
+```ts
+type Params = {
+  sessionId: string;
+  seq: number;
+  timestampMs: number;
+  key: boolean;
+  data: string;
 }
 ```

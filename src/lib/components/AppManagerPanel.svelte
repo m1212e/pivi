@@ -97,14 +97,16 @@
 		({
 			network: m.apps_perm_network(),
 			storage: m.apps_perm_storage(),
-			cache: m.apps_perm_cache()
+			cache: m.apps_perm_cache(),
+			lan: m.apps_perm_lan()
 		})[key];
 
 	const permissionHint = (key: PermissionKey) =>
 		({
 			network: m.apps_perm_network_hint(),
 			storage: m.apps_perm_storage_hint(),
-			cache: m.apps_perm_cache_hint()
+			cache: m.apps_perm_cache_hint(),
+			lan: m.apps_perm_lan_hint()
 		})[key];
 
 	const busyLabel = $derived(
