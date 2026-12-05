@@ -13,5 +13,6 @@ suggested = [
 	"ghcr.io/m1212e/pivi-plex",
 	"ghcr.io/m1212e/pivi-netflix",
 	"ghcr.io/m1212e/pivi-prime",
-	"ghcr.io/m1212e/pivi-disneyplus"
+	"ghcr.io/m1212e/pivi-disneyplus",
+	"ghcr.io/m1212e/pivi-moonlight"
 ]
