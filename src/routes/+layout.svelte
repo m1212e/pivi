@@ -35,6 +35,7 @@
 	import SleepScreen from '#lib/components/SleepScreen.svelte';
 	import * as m from '#lib/paraglide/messages';
 	import { applyTvScale, clearTvScale } from '#lib/tvScale';
+	import { overscan, applyOverscan, clearOverscan } from '#lib/state/overscan.svelte';
 	import { warmPlaybackSession } from '#lib/playback/warmup';
 	import './layout.css';
 	import favicon from '#lib/assets/favicon.svg';
@@ -54,6 +55,18 @@
 		}
 		applyTvScale();
 		return clearTvScale;
+	});
+
+	// TVs that cut off the picture around the edges get an artificial border
+	// that moves all content inward; the phone's own /remote page keeps the
+	// default edge-to-edge layout.
+	$effect(() => {
+		if (isRemotePage) {
+			clearOverscan();
+			return;
+		}
+		applyOverscan(overscan.percent);
+		return clearOverscan;
 	});
 
 	// Nothing on the TV is pointed at: the remote moves focus and taps through

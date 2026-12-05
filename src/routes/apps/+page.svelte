@@ -13,6 +13,7 @@
 	import AppManagerPanel, { type AppActions } from '#lib/components/AppManagerPanel.svelte';
 	import SystemUpdateSection from '#lib/components/SystemUpdateSection.svelte';
 	import DisplaySection from '#lib/components/DisplaySection.svelte';
+	import OverscanSection from '#lib/components/OverscanSection.svelte';
 	import AudioSection from '#lib/components/AudioSection.svelte';
 	import TvPowerMenu from '#lib/components/TvPowerMenu.svelte';
 	import Button from '#lib/components/Button.svelte';
@@ -235,6 +236,7 @@
 			{#if section === 'sound'}
 				<AudioSection />
 				<DisplaySection />
+				<OverscanSection />
 			{:else if section === 'apps'}
 				{#if refusal}
 					<p

@@ -126,6 +126,18 @@ body {
 }
 
 /*
+ * Overscan compensation: TVs that cut off a few percent of the picture around
+ * the edges get an artificial border that moves every page's content inward.
+ * The variable holds a viewport percentage set from state/overscan.svelte and
+ * is absent on the phone's /remote page and at the default of 0%, so nothing
+ * changes edge to edge.
+ */
+body {
+	padding: var(--pivi-overscan, 0px);
+	box-sizing: border-box;
+}
+
+/*
  * Home-screen backdrop: three large, heavily blurred colour blobs that wander
  * slowly (and at unrelated paces) behind the content. A path of several
  * waypoints keeps the motion visible but calm, instead of a plain back and forth.
