@@ -30,6 +30,15 @@ function serveRanges() {
 
 const requestedRanges = () => fetchMock.mock.calls.map(([, , init]) => init?.headers?.range);
 
+// vitest's own deep equality walks these 26 MB arrays element by element,
+// which alone takes ten times the 5 s timeout, so bytes are compared natively.
+function expectSameBytes(actual: Uint8Array, expected: Uint8Array) {
+	expect(actual.byteLength).toBe(expected.byteLength);
+	expect(Buffer.from(actual.buffer, actual.byteOffset, actual.byteLength).equals(expected)).toBe(
+		true
+	);
+}
+
 afterEach(() => fetchMock.mockReset());
 
 describe('fetchAppUrlChunked', () => {
@@ -48,7 +57,7 @@ describe('fetchAppUrlChunked', () => {
 		expect(response.status).toBe(206);
 		expect(response.headers.get('content-range')).toBe(`bytes ${start}-${SIZE - 1}/${SIZE}`);
 		expect(response.headers.get('content-length')).toBe(String(SIZE - start));
-		expect(new Uint8Array(await response.arrayBuffer())).toEqual(file.slice(start));
+		expectSameBytes(new Uint8Array(await response.arrayBuffer()), file.slice(start));
 		expect(requestedRanges()).toHaveLength(3);
 	});
 
@@ -57,7 +66,7 @@ describe('fetchAppUrlChunked', () => {
 		const response = await fetchAppUrlChunked(app, 'https://cdn/x', undefined);
 		expect(response.status).toBe(200);
 		expect(response.headers.get('content-range')).toBeNull();
-		expect(new Uint8Array(await response.arrayBuffer())).toEqual(file);
+		expectSameBytes(new Uint8Array(await response.arrayBuffer()), file);
 	});
 
 	it('stops fetching once the reader cancels', async () => {
