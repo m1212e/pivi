@@ -325,7 +325,7 @@ type Result = {
   audioUrl?: string;
   vcodec: string;
   acodec?: string;
-  videoContainer: "mp4" | "webm" | "hls";
+  videoContainer: "mp4" | "webm" | "hls" | "dash";
   audioContainer?: "mp4" | "webm";
   title: string;
   duration: number;
@@ -347,6 +347,12 @@ type Result = {
     quality?: boolean;
   };
   chat?: boolean;
+  drm?: {
+    keySystem: "com.widevine.alpha";
+    licenseUrl: string;
+    licenseHeaders?: {};
+    licenseJsonField?: string;
+  };
 }
 ```
 

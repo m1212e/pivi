@@ -250,6 +250,7 @@
 	"play": "Wiedergabe",
 	"pause": "Pause",
 	"stream_stopped": "Der Stream wurde unerwartet beendet.",
+	"stream_drm_unavailable": "Dieser Stream ist kopiergeschützt (Widevine) und kann auf diesem Fernseher noch nicht abgespielt werden. Der Fernseher lädt Widevine selbst herunter, sobald er online ist. Versuch es in ein paar Minuten noch einmal.",
 	"quality_mode_direct": "Direkte Verbindung — Streaming direkt von der Quelle",
 	"quality_mode_mse": "Adaptives Streaming — Video und Audio werden getrennt im Browser gepuffert, kein Remuxing auf dem Server",
 	"quality_mode_ffmpeg": "Über Proxy — wird über diesen Server weitergeleitet und neu gemuxt",

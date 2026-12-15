@@ -12,7 +12,8 @@ async function assertSafeStream(app: AppInstance, stream: ResolvedStream): Promi
 	const urls = [
 		stream.videoUrl,
 		...(stream.audioUrl ? [stream.audioUrl] : []),
-		...(stream.subtitleTracks ?? []).map((track) => track.url)
+		...(stream.subtitleTracks ?? []).map((track) => track.url),
+		...(stream.drm ? [stream.drm.licenseUrl] : [])
 	];
 	for (const url of urls) await assertAppUrl(app, url);
 }

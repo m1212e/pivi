@@ -1,8 +1,12 @@
 import { attachDualTrackSource, type DualTrackHandle } from '#lib/mse/dualTrackPlayer';
-import { attachHlsSource, type HlsHandle } from '#lib/mse/hlsPlayer';
+import {
+	attachManifestSource,
+	KEY_SYSTEM_UNAVAILABLE,
+	type ManifestHandle
+} from '#lib/mse/manifestPlayer';
 import { describeError } from './errors';
 import {
-	isHls,
+	isManifest,
 	isMseCandidate,
 	type MseQualityMeta,
 	type QualityMeta,
@@ -35,8 +39,9 @@ export type PlaybackMode = 'direct' | 'mse' | 'ffmpeg' | 'hls';
  * - direct: one URL, plain `<video src>`, native seeking.
  * - mse: separate tracks via Shaka over the range proxy, no remuxing.
  * - ffmpeg: live remux proxy. Works everywhere but slowest, so last resort.
- * - hls: an HLS playlist via Shaka over the stream-hls proxy. Taken whenever
- *   the stream is HLS, which none of the others can play, so it has no fallback.
+ * - hls: an HLS playlist or DASH manifest via Shaka over the stream-hls or
+ *   stream-dash proxy. Taken whenever the stream is one, which none of the
+ *   others can play, so it has no fallback. Also the only DRM path.
  *
  * Owns everything derived from the element's clock (position, buffering,
  * seek bookkeeping). Must be created during component init.
@@ -57,11 +62,13 @@ export function createPlayerEngine({ urls, duration, getVideo, getQuality }: Dep
 	let lastFallbackReason = $state<string | null>(null);
 	// Set once ffmpeg, the last resort, reports an error.
 	let failed = $state(false);
+	// The stream is encrypted and this browser has no Widevine CDM.
+	let drmUnavailable = $state(false);
 	// Seconds behind the live edge of a live HLS stream, null otherwise.
 	let liveLatency = $state<number | null>(null);
 
 	let dualTrackHandle: DualTrackHandle | undefined;
-	let hlsHandle: HlsHandle | undefined;
+	let hlsHandle: ManifestHandle | undefined;
 	// Video and audio pumps can both fail at once. A second fallback would tear
 	// down a SourceBuffer the first one is already discarding.
 	let fallenBack = false;
@@ -157,15 +164,27 @@ export function createPlayerEngine({ urls, duration, getVideo, getQuality }: Dep
 		return (err as { severity?: number } | undefined)?.severity !== 1;
 	}
 
-	async function setupHlsPlayback(el: HTMLVideoElement, resumeSeconds: number) {
+	async function setupManifestPlayback(
+		el: HTMLVideoElement,
+		kind: 'hls' | 'dash',
+		resumeSeconds: number
+	) {
 		mode = 'hls';
 		const onError = (err: unknown) => {
 			if (!isCritical(err)) return;
-			lastFallbackReason = `HLS playback failed: ${describeError(err)}`;
+			lastFallbackReason = `${kind.toUpperCase()} playback failed: ${describeError(err)}`;
+			if ((err as { code?: unknown } | undefined)?.code === KEY_SYSTEM_UNAVAILABLE) {
+				drmUnavailable = true;
+			}
 			failed = true;
 		};
+		const quality = getQuality();
+		const source =
+			kind === 'hls'
+				? { kind, url: urls.hls(quality) }
+				: { kind, url: urls.dash(quality), licenseUrl: urls.license(quality) };
 		try {
-			hlsHandle = await attachHlsSource(el, urls.hls(getQuality()), getQuality(), onError);
+			hlsHandle = await attachManifestSource(el, source, quality, onError);
 			if (resumeSeconds > 0) hlsHandle.seek(resumeSeconds);
 			el.play().catch(() => {});
 		} catch (err) {
@@ -191,13 +210,18 @@ export function createPlayerEngine({ urls, duration, getVideo, getQuality }: Dep
 		return setupQueue;
 	}
 
+	function resetFailure() {
+		fallenBack = false;
+		lastFallbackReason = null;
+		drmUnavailable = false;
+	}
+
 	async function runSetup(meta: QualityMeta, resumeSeconds: number) {
 		const el = getVideo();
 		if (!el) return;
 		// The playlist already lists every tier, a switch stays on the same player.
-		if (isHls(meta) && hlsHandle) return hlsHandle.setMaxHeight(getQuality());
-		fallenBack = false;
-		lastFallbackReason = null;
+		if (isManifest(meta) && hlsHandle) return hlsHandle.setMaxHeight(getQuality());
+		resetFailure();
 		destroyShaka();
 		buffering = true;
 		seekOffset = 0;
@@ -205,8 +229,8 @@ export function createPlayerEngine({ urls, duration, getVideo, getQuality }: Dep
 		currentTime = resumeSeconds;
 		seekTarget = null;
 
-		if (isHls(meta)) {
-			await setupHlsPlayback(el, resumeSeconds);
+		if (isManifest(meta)) {
+			await setupManifestPlayback(el, meta.videoContainer, resumeSeconds);
 		} else if (meta.direct) {
 			setupDirectPlayback(el, resumeSeconds);
 		} else if (isMseCandidate(meta)) {
@@ -287,6 +311,9 @@ export function createPlayerEngine({ urls, duration, getVideo, getQuality }: Dep
 		},
 		get failed() {
 			return failed;
+		},
+		get drmUnavailable() {
+			return drmUnavailable;
 		},
 		get liveLatency() {
 			return liveLatency;

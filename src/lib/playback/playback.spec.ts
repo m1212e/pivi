@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	bestInitialQuality,
+	isMseCandidate,
 	isOfferedQuality,
 	normalizeQualities,
 	preferredStartHeight,
@@ -48,6 +49,12 @@ describe('quality strategy', () => {
 		const hls = meta({ direct: true, videoContainer: 'hls', audioContainer: null });
 		expect(strategyFor(hls)).toBe('hls');
 		expect(qualityModeFor(hls, undefined)).toBe('hls');
+	});
+
+	it('plays DASH through the same manifest path, never MSE', () => {
+		const dash = meta({ direct: true, videoContainer: 'dash', audioContainer: null });
+		expect(strategyFor(dash)).toBe('hls');
+		expect(isMseCandidate(meta({ direct: false, videoContainer: 'dash' }))).toBe(false);
 	});
 
 	it('keeps an MSE candidate unknown until its index was probed', () => {
@@ -265,6 +272,8 @@ describe('urls', () => {
 		expect(urls.stream(0, undefined)).toBe('/api/stream/yt%2Fapp/a%20b?t=0');
 		expect(urls.track('audio', undefined)).toBe('/api/stream-track/yt%2Fapp/a%20b/audio');
 		expect(urls.subtitle('pt-BR')).toBe('/api/stream-subtitle/yt%2Fapp/a%20b/pt-BR');
+		expect(urls.dash(720)).toBe('/api/stream-dash/yt%2Fapp/a%20b/manifest.mpd?quality=720');
+		expect(urls.license(undefined)).toBe('/api/stream-license/yt%2Fapp/a%20b');
 	});
 
 	it('builds the next entry of a sequence', () => {

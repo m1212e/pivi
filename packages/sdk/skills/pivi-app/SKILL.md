@@ -145,6 +145,13 @@ language pivi's own UI is shown in, with the region the browser prefers for it. 
   playlist and everything it references, so every variant playlist and segment must be on a
   declared domain. The player picks variants itself, so list their heights in `qualities` and
   ignore `maxHeight`.
+- **DASH**: `videoContainer: 'dash'`, `videoUrl` an `.mpd` manifest, proxied the same way, so
+  every segment host must be declared. For Widevine encrypted content add
+  `drm: { keySystem: 'com.widevine.alpha', licenseUrl, licenseHeaders }` (header name to value,
+  at most 16). The host relays the license request with those headers, so tokens stay on the
+  server, and `licenseUrl` must be on a declared domain. If the license server answers with JSON,
+  set `licenseJsonField` to the field that holds the base64 license. The TV runs Widevine L3
+  (software), which most services cap at 480p to 720p.
 
 When the source offers one height in several codecs, pick by `codecs`, the viewer's preference
 (most wanted first, from `h264`, `vp9`, `av1`, `hevc`). It reflects what the device decodes

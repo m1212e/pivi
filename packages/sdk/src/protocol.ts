@@ -58,8 +58,45 @@ export const openOnPhoneNotification = new NotificationType<
 // mp4 and webm).
 const containerSchema = z.enum(['mp4', 'webm']);
 // The video side can also be an HLS playlist (`.m3u8`), the format live
-// sources serve. It carries its own audio, so it comes without `audioUrl`.
-const videoContainerSchema = z.enum(['mp4', 'webm', 'hls']);
+// sources serve, or a DASH manifest (`.mpd`), the format DRM protected
+// services serve. Both carry their own audio, so they come without `audioUrl`.
+const videoContainerSchema = z.enum(['mp4', 'webm', 'hls', 'dash']);
+
+// A short header value such as a content id or a video token, sent with the
+// license request. Names follow RFC 9110's token rule.
+const licenseHeaderNameSchema = z.string().regex(/^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,64}$/);
+const MAX_LICENSE_HEADERS = 16;
+
+/**
+ * How the player gets the keys of an encrypted DASH stream. The host relays
+ * the browser's license challenge to `licenseUrl` with `licenseHeaders`, so
+ * the URL and any token in the headers stay on the server, and `licenseUrl`
+ * must be on a declared domain like every other URL. Only Widevine, the one
+ * CDM Chromium on Linux has, and only its software level (L3): services
+ * that cap L3 serve 480p to 720p at most, some refuse it altogether.
+ */
+const drmSchema = z.object({
+	keySystem: z.literal('com.widevine.alpha'),
+	licenseUrl: urlSchema,
+	licenseHeaders: z
+		.record(
+			licenseHeaderNameSchema,
+			z
+				.string()
+				.max(8 * 1024)
+				.regex(/^[^\r\n\0]*$/)
+		)
+		.refine((headers) => Object.keys(headers).length <= MAX_LICENSE_HEADERS, {
+			message: `At most ${MAX_LICENSE_HEADERS} license headers`
+		})
+		.optional(),
+	// For a license server that answers with JSON rather than the raw license:
+	// the name of the field holding the license, base64 encoded. Absent means
+	// the response body is the license itself.
+	licenseJsonField: tokenSchema.optional()
+});
+/** Sent along a DASH stream whose content is encrypted, see `drm` on ResolvedStream. */
+export type StreamDrm = z.infer<typeof drmSchema>;
 
 // Rides along on ResolvedStream since extractors usually report caption URLs
 // with the stream. `url` stays server side and is only fetched through the
@@ -120,6 +157,10 @@ const playerControlsSchema = z.object({
  * variant playlist and segment must be on a declared domain too. The player
  * picks among the playlist's variants itself: `qualities` should list their
  * heights, and `maxHeight` can be ignored.
+ *
+ * `videoContainer: 'dash'` works the same way for a DASH manifest: every
+ * segment it references is fetched through the host, so all of them must be
+ * on declared domains. Add `drm` when the content is encrypted.
  */
 export const resolvedStreamSchema = z.object({
 	videoUrl: urlSchema,
@@ -147,7 +188,9 @@ export const resolvedStreamSchema = z.object({
 	controls: playerControlsSchema.optional(),
 	// The app can show this stream's chat (the `chat` feature, see
 	// chatMessagesNotification). The player then offers a chat toggle.
-	chat: z.boolean().optional()
+	chat: z.boolean().optional(),
+	// Only with `videoContainer: 'dash'`, see drmSchema.
+	drm: drmSchema.optional()
 });
 export type ResolvedStream = z.infer<typeof resolvedStreamSchema>;
 

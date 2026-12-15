@@ -1,16 +1,35 @@
-// The engine's HLS path: Shaka plays the session's playlist through the
-// stream-hls proxy (src/routes/api/stream-hls), which rewrote every variant
-// and segment URI to point back at itself. Shaka handles what makes HLS
-// different from the MSE path's static files: live playlists that keep
-// growing, starting at the live edge, and transmuxing MPEG-TS segments.
+// The engine's manifest path: Shaka plays the session's HLS playlist or DASH
+// manifest through the stream-hls or stream-dash proxy (src/routes/api), which
+// point every variant and segment back at themselves. Shaka handles what
+// makes these different from the MSE path's static files: live playlists
+// that keep growing, starting at the live edge, transmuxing MPEG-TS segments,
+// and for DASH, Widevine encrypted content, whose license requests go to the
+// stream-license relay.
 //
-// Quality is a cap rather than a reload: the playlist already lists every
+// Quality is a cap rather than a reload: the manifest already lists every
 // variant, so a switch just picks another one and Shaka moves over at the
 // next segment.
 import { loadShaka } from './shaka';
 
+/** What the engine plays here, see `videoContainer` in @pivi/sdk/protocol. */
+export type ManifestSource = {
+	kind: 'hls' | 'dash';
+	url: string;
+	// The stream-license relay, for a DASH stream that may be encrypted.
+	licenseUrl?: string;
+};
+
+const WIDEVINE = 'com.widevine.alpha';
+
+/**
+ * Shaka's error when no requested key system is available, which on the TV
+ * means the Widevine CDM isn't installed (yet), see pivi-widevine in
+ * nix/module.nix.
+ */
+export const KEY_SYSTEM_UNAVAILABLE = 6001;
+
 /** Kept by the engine to seek, switch quality, tear down, and read stats. */
-export type HlsHandle = {
+export type ManifestHandle = {
 	seek(seconds: number): void;
 	/** Picks the best variant at or below `height`, or lets Shaka adapt when undefined. */
 	setMaxHeight(height: number | undefined): void;
@@ -44,15 +63,15 @@ function applyMaxHeight(player: ShakaPlayer, height: number | undefined, switchi
 }
 
 /**
- * Plays `playlistUrl` in `videoEl` through Shaka. Rejects when the browser
- * can't, there is no fallback for HLS, so the caller shows its error screen.
+ * Plays `source` in `videoEl` through Shaka. Rejects when the browser can't,
+ * there is no fallback for a manifest, so the caller shows its error screen.
  */
-export async function attachHlsSource(
+export async function attachManifestSource(
 	videoEl: HTMLVideoElement,
-	playlistUrl: string,
+	source: ManifestSource,
 	maxHeight: number | undefined,
 	onError: (err: unknown) => void = () => {}
-): Promise<HlsHandle> {
+): Promise<ManifestHandle> {
 	const shaka = await loadShaka();
 	if (!shaka.Player.isBrowserSupported()) {
 		throw new Error('Shaka Player is not supported in this browser');
@@ -69,11 +88,31 @@ export async function attachHlsSource(
 	// which then waits forever. In sequence mode segments are placed one after
 	// another on Shaka's timeline, whatever their stamps, for TS as for fMP4.
 	player.configure('manifest.hls.sequenceMode', true);
-	// Absolute, since Shaka resolves the playlist's own links against it, and
+	if (source.licenseUrl) {
+		player.configure({
+			drm: {
+				// Only used when the manifest says the content is encrypted.
+				servers: { [WIDEVINE]: new URL(source.licenseUrl, location.origin).href },
+				// The software CDM, all desktop Chromium has. Naming it spares
+				// Chromium's warning about an empty robustness.
+				advanced: {
+					[WIDEVINE]: {
+						videoRobustness: ['SW_SECURE_CRYPTO'],
+						audioRobustness: ['SW_SECURE_CRYPTO']
+					}
+				}
+			}
+		});
+	}
+	// Absolute, since Shaka resolves the manifest's own links against it, and
 	// against a bare path they come out as file:// URLs the browser refuses.
-	// The URL ends in .m3u8, but saying so spares Shaka a request to sniff it.
-	const absoluteUrl = new URL(playlistUrl, location.origin).href;
-	await player.load(absoluteUrl, undefined, 'application/x-mpegurl');
+	// Naming the type spares Shaka a request to sniff it.
+	const absoluteUrl = new URL(source.url, location.origin).href;
+	await player.load(
+		absoluteUrl,
+		undefined,
+		source.kind === 'hls' ? 'application/x-mpegurl' : 'application/dash+xml'
+	);
 	applyMaxHeight(player, maxHeight, false);
 
 	return {

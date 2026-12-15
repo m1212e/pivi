@@ -250,6 +250,7 @@
 	"play": "Play",
 	"pause": "Pause",
 	"stream_stopped": "The stream stopped unexpectedly.",
+	"stream_drm_unavailable": "This stream is copy protected (Widevine), and this TV can't play it yet. The TV downloads Widevine by itself once it is online, try again in a few minutes.",
 	"quality_mode_direct": "Direct connection — streaming straight from the source",
 	"quality_mode_mse": "Adaptive streaming — video and audio buffered separately in the browser, no server-side remuxing",
 	"quality_mode_ffmpeg": "Proxied — being relayed and remuxed through this server",

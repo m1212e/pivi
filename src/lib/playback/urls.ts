@@ -46,6 +46,16 @@ export function createSessionUrls(
 			const query = new URLSearchParams(qualityParam(quality)).toString();
 			return `/api/stream-hls/${app}/${session}/index.m3u8${query && `?${query}`}`;
 		},
+		// Redirects to the manifest's proxied location, see the stream-dash route.
+		dash: (quality: QualityOption | undefined) => {
+			const query = new URLSearchParams(qualityParam(quality)).toString();
+			return `/api/stream-dash/${app}/${session}/manifest.mpd${query && `?${query}`}`;
+		},
+		// Same query as the manifest, so the relay resolves the same stream.
+		license: (quality: QualityOption | undefined) => {
+			const query = new URLSearchParams(qualityParam(quality)).toString();
+			return `/api/stream-license/${app}/${session}${query && `?${query}`}`;
+		},
 		subtitle: (language: string) =>
 			`/api/stream-subtitle/${app}/${session}/${encodeURIComponent(language)}`
 	};

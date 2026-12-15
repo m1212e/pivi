@@ -27,8 +27,8 @@ export function screenStartHeight(): number {
 
 /** Containers the stream resolver reports, needed to build the MSE MIME types. */
 export type Container = 'mp4' | 'webm';
-/** The video side can also be an HLS playlist, which carries its own audio. */
-export type VideoContainer = Container | 'hls';
+/** The video side can also be an HLS playlist or DASH manifest, which carry their own audio. */
+export type VideoContainer = Container | 'hls' | 'dash';
 /** How a tier plays, shown as an icon in the quality picker and on the phone. */
 export type QualityMode = 'direct' | 'mse' | 'ffmpeg' | 'hls';
 
@@ -89,17 +89,23 @@ export function toQualityMeta(result: {
 
 /** MSE needs a proxied stream with a separate audio track to pair with. Gates both the engine's MSE path and the per tier probe. */
 export function isMseCandidate(meta: QualityMeta): meta is MseQualityMeta {
-	return !meta.direct && !isHls(meta) && !!meta.acodec && !!meta.audioContainer;
+	return !meta.direct && !isManifest(meta) && !!meta.acodec && !!meta.audioContainer;
 }
 
-/** An HLS playlist, played through Shaka over the stream-hls proxy whatever else the meta says. */
-export function isHls(meta: QualityMeta): boolean {
-	return meta.videoContainer === 'hls';
+/**
+ * An HLS playlist or DASH manifest, played through Shaka over the stream-hls
+ * or stream-dash proxy whatever else the meta says.
+ */
+export function isManifest(
+	meta: QualityMeta
+): meta is QualityMeta & { videoContainer: 'hls' | 'dash' } {
+	return meta.videoContainer === 'hls' || meta.videoContainer === 'dash';
 }
 
 /** Mirrors the engine's setupPlayback choice, so the icons can predict it without playing. MSE can still fail at runtime. */
 export function strategyFor(meta: QualityMeta): QualityMode {
-	if (isHls(meta)) return 'hls';
+	// One icon for both, they play the same way.
+	if (isManifest(meta)) return 'hls';
 	if (meta.direct) return 'direct';
 	return isMseCandidate(meta) ? 'mse' : 'ffmpeg';
 }

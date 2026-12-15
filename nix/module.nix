@@ -96,6 +96,9 @@ let
   # in published images, so each device fetches it from Google itself (see
   # pivi-widevine below), at the version and hash nixpkgs pins.
   widevineDir = "/var/lib/pivi-widevine";
+  # Where Chrome's component updater keeps the CDM, inside the kiosk profile
+  # (--user-data-dir below). See hint() in pivi-widevine.
+  componentCdmDir = "/var/lib/pivi-kiosk/WidevineCdm";
   widevineSrc = pkgs.widevine-cdm.src;
   # Chromium looks for the CDM next to its own binary, this points it at
   # where the device installs it.
@@ -365,9 +368,22 @@ in
         default = null;
         description = ''
           A Chromium build for the kiosk instead of nixpkgs' own, run as its
-          `mainProgram`. It has to bring Widevine itself, the device only
-          fetches the CDM for nixpkgs' Chromium. The Raspberry Pi image uses
-          Raspberry Pi OS's build (nix/rpi-chromium.nix).
+          `mainProgram`. The Raspberry Pi image uses Raspberry Pi OS's build
+          (nix/rpi-chromium.nix). With {option}`services.pivi.kiosk.widevine`
+          the device hands it the CDM the way Chrome's component updater
+          does, which any Chromium with Widevine support picks up.
+        '';
+      };
+
+      widevine = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = ''
+          Fetch Google's Widevine CDM on the device after its first boot
+          online, so DRM protected streams (DASH with Widevine) play in the
+          kiosk. Its license doesn't allow shipping it in images. This is
+          Widevine L3, the software CDM, which most services cap at 480p to
+          720p.
         '';
       };
 
@@ -776,7 +792,7 @@ in
         ];
     };
 
-    systemd.services.pivi-widevine = lib.mkIf (cfg.kiosk.enable && nixpkgsChromium) {
+    systemd.services.pivi-widevine = lib.mkIf (cfg.kiosk.enable && cfg.kiosk.widevine) {
       description = "Install the Widevine CDM for DRM playback";
       wantedBy = [ "multi-user.target" ];
       wants = [ "network-online.target" ];
@@ -788,6 +804,7 @@ in
         pkgs.gnutar
         pkgs.xz
         pkgs.patchelf
+        pkgs.jq
         config.nix.package
       ];
       serviceConfig = {
@@ -796,33 +813,60 @@ in
         RestartSec = "5min";
       };
       script = ''
+        fetch() {
+          mkdir -p ${widevineDir}
+          work=$(mktemp -d -p ${widevineDir})
+          trap 'rm -rf "$work"' RETURN
+          cd "$work" || return 1
+          curl --fail --silent --show-error --location --retry 3 -o chrome.deb \
+            ${lib.escapeShellArg (lib.head widevineSrc.urls)}
+          ar x chrome.deb
+          tar xf data.tar.* --no-same-owner --no-same-permissions \
+            --wildcards './opt/google/chrome/WidevineCdm*'
+          # The same check nixpkgs' own fetch makes, before anything is installed.
+          got=$(nix --extra-experimental-features nix-command hash path opt/google/chrome/WidevineCdm)
+          if [ "$got" != "$want" ]; then
+            echo "Widevine CDM hash mismatch: got $got, want $want" >&2
+            exit 1
+          fi
+          # Google builds it for a regular FHS system.
+          find opt/google/chrome/WidevineCdm -name '*.so' \
+            -exec patchelf --set-rpath ${pkgs.glibc}/lib:${pkgs.stdenv.cc.cc.lib}/lib {} \;
+          chmod -R a+rX opt/google/chrome/WidevineCdm
+          rm -rf ${widevineDir}/WidevineCdm
+          mv opt/google/chrome/WidevineCdm ${widevineDir}/WidevineCdm
+          echo "$want" > ${widevineDir}/hash
+          cd /
+        }
+        # A Chromium that doesn't look next to its own binary (only nixpkgs'
+        # is pointed there, see widevineOnDevice) still loads a CDM that
+        # Chrome's component updater installed: a copy in the profile's
+        # WidevineCdm directory, named in its hint file. Chromium refuses a
+        # hint to anywhere else, so it is copied rather than linked.
+        hint() {
+          version=$(jq -r .version ${widevineDir}/WidevineCdm/manifest.json)
+          rm -rf ${componentCdmDir}
+          mkdir -p ${componentCdmDir}
+          cp -r ${widevineDir}/WidevineCdm "${componentCdmDir}/$version"
+          jq -n --arg path "${componentCdmDir}/$version" '{Path: $path}' \
+            > ${componentCdmDir}/latest-component-updated-widevine-cdm
+          echo "$want" > ${componentCdmDir}/pivi-hash
+          chown -R ${cfg.kiosk.user}:${cfg.kiosk.user} ${componentCdmDir}
+        }
         want=${lib.escapeShellArg widevineSrc.outputHash}
-        if [ "$(cat ${widevineDir}/hash 2>/dev/null)" = "$want" ]; then exit 0; fi
-
-        mkdir -p ${widevineDir}
-        work=$(mktemp -d -p ${widevineDir})
-        trap 'rm -rf "$work"' EXIT
-        cd "$work"
-        curl --fail --silent --show-error --location --retry 3 -o chrome.deb \
-          ${lib.escapeShellArg (lib.head widevineSrc.urls)}
-        ar x chrome.deb
-        tar xf data.tar.* --no-same-owner --no-same-permissions \
-          --wildcards './opt/google/chrome/WidevineCdm*'
-        # The same check nixpkgs' own fetch makes, before anything is installed.
-        got=$(nix --extra-experimental-features nix-command hash path opt/google/chrome/WidevineCdm)
-        if [ "$got" != "$want" ]; then
-          echo "Widevine CDM hash mismatch: got $got, want $want" >&2
-          exit 1
+        restart=
+        if [ "$(cat ${widevineDir}/hash 2>/dev/null)" != "$want" ]; then
+          fetch
+          restart=1
         fi
-        # Google builds it for a regular FHS system.
-        find opt/google/chrome/WidevineCdm -name '*.so' \
-          -exec patchelf --set-rpath ${pkgs.glibc}/lib:${pkgs.stdenv.cc.cc.lib}/lib {} \;
-        chmod -R a+rX opt/google/chrome/WidevineCdm
-        rm -rf ${widevineDir}/WidevineCdm
-        mv opt/google/chrome/WidevineCdm ${widevineDir}/WidevineCdm
-        echo "$want" > ${widevineDir}/hash
+        ${lib.optionalString (!nixpkgsChromium) ''
+          if [ "$(cat ${componentCdmDir}/pivi-hash 2>/dev/null)" != "$want" ]; then
+            hint
+            restart=1
+          fi
+        ''}
         # Chromium only loads a CDM when it starts.
-        systemctl try-restart cage-tty1.service
+        if [ -n "$restart" ]; then systemctl try-restart cage-tty1.service; fi
       '';
     };
 

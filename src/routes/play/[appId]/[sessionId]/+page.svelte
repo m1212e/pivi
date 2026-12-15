@@ -22,6 +22,7 @@
 		saveVolume
 	} from '#lib/playback/preferences';
 	import {
+		isManifest,
 		normalizeQualities,
 		screenStartHeight,
 		startQuality,
@@ -219,10 +220,15 @@
 		void catalog.resolveAll();
 	}
 
-	// HLS players pick among the playlist's own variants, the app has no codec to choose.
-	const codecSelectable = $derived(
-		allowed.quality && catalog.metaFor(quality)?.videoContainer !== 'hls'
+	const failureMessage = $derived(
+		engine.drmUnavailable ? m.stream_drm_unavailable() : m.stream_stopped()
 	);
+
+	// HLS and DASH players pick among the manifest's own variants, the app has no codec to choose.
+	const codecSelectable = $derived.by(() => {
+		const meta = catalog.metaFor(quality);
+		return allowed.quality && !(meta && isManifest(meta));
+	});
 	const codecPicker = $derived(
 		codecSelectable
 			? {
@@ -393,7 +399,7 @@
 	<!-- The video and its overlays, narrower only while chat sits outside it. -->
 	<div class="relative h-full min-w-0 flex-1">
 		{#if engine.failed}
-			<ErrorScreen message={m.stream_stopped()} onBack={goBack} />
+			<ErrorScreen message={failureMessage} onBack={goBack} />
 		{:else}
 			{#if !firstFrame}
 				<LaunchBackdrop />

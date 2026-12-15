@@ -81,8 +81,11 @@ const publicLookup: LookupFunction = (hostname, options, callback) => {
 
 /** The only request options app fetches need, see fetchPublic. */
 export type PublicFetchInit = {
-	method?: 'GET' | 'HEAD';
+	// POST only for the DRM license relay (src/routes/api/stream-license).
+	method?: 'GET' | 'HEAD' | 'POST';
 	headers?: Record<string, string>;
+	// Sent with POST, a license challenge is a few KB.
+	body?: Uint8Array;
 	signal?: AbortSignal;
 };
 
@@ -148,6 +151,6 @@ export function fetchPublic(rawUrl: string, init: PublicFetchInit = {}): Promise
 		);
 		request.on('timeout', () => request.destroy(new Error(`${url.host} did not respond`)));
 		request.on('error', reject);
-		request.end();
+		request.end(init.body);
 	});
 }

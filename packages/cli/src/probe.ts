@@ -49,6 +49,7 @@ function checkUrls(manifest: AppManifest, stream: ResolvedStream): ProbeLine[] {
 	if (stream.audioUrl) urls.push(['audioUrl', stream.audioUrl]);
 	for (const track of stream.subtitleTracks ?? [])
 		urls.push([`subtitle ${track.language}`, track.url]);
+	if (stream.drm) urls.push(['drm.licenseUrl', stream.drm.licenseUrl]);
 	return urls.map(([label, url]) => {
 		const problem = allowed(manifest, url);
 		return problem ? fail(`${label}: ${problem}`) : ok(`${label}: https, domain allowed`);
@@ -91,6 +92,48 @@ async function probeHls(
 		return lines;
 	} catch (error) {
 		return [fail(`could not fetch the playlist: ${String(error)}`)];
+	}
+}
+
+/** The absolute BaseURLs and segment URLs a DASH manifest names, relative ones resolved. */
+function manifestRefs(text: string, base: URL): string[] {
+	const refs = [
+		...text.matchAll(/<BaseURL[^>]*>([^<]+)<\/BaseURL>/g),
+		...text.matchAll(/\s(?:media|initialization|sourceURL)="([^"]+)"/g)
+	].map((m) => m[1]!.trim().replaceAll('&amp;', '&'));
+	return [...new Set(refs.slice(0, 50).map((ref) => new URL(ref, base).toString()))];
+}
+
+/** Like probeHls: the host proxies the manifest and every segment, so all of it must be allowed. */
+async function probeDash(
+	manifest: AppManifest,
+	stream: ResolvedStream,
+	signal: AbortSignal
+): Promise<ProbeLine[]> {
+	try {
+		const response = await fetch(stream.videoUrl, { signal });
+		const text = await response.text();
+		if (!response.ok || !/<MPD[\s>]/.test(text)) {
+			return [fail(`videoUrl is not a DASH manifest (HTTP ${response.status})`)];
+		}
+		const refs = manifestRefs(text, new URL(response.url || stream.videoUrl));
+		const blocked = refs
+			.map((u) => [u, allowed(manifest, u)] as const)
+			.find(([, problem]) => problem);
+		const lines = [
+			blocked
+				? fail(`manifest references blocked URLs, e.g. ${blocked[0]} (${blocked[1]})`)
+				: ok(`manifest ok, ${refs.length} references on allowed domains`)
+		];
+		const encrypted = /<ContentProtection/.test(text);
+		if (encrypted && !stream.drm) {
+			lines.push(fail('manifest is encrypted (ContentProtection) but the stream has no drm'));
+		} else if (encrypted) {
+			lines.push(ok(`encrypted, license via ${new URL(stream.drm!.licenseUrl).hostname}`));
+		}
+		return lines;
+	} catch (error) {
+		return [fail(`could not fetch the manifest: ${String(error)}`)];
 	}
 }
 
@@ -142,6 +185,8 @@ export async function probeStream(
 	const lines = checkUrls(manifest, stream);
 	if (stream.videoContainer === 'hls')
 		return [...lines, ...(await probeHls(manifest, stream.videoUrl, signal))];
+	if (stream.videoContainer === 'dash')
+		return [...lines, ...(await probeDash(manifest, stream, signal))];
 
 	const separate = Boolean(stream.audioUrl);
 	lines.push(

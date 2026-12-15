@@ -157,6 +157,12 @@ function contentTypeFor(container: 'webm' | 'mp4'): string {
 	return container === 'mp4' ? 'video/mp4' : 'video/webm';
 }
 
+// HLS and DASH play through their own proxies, see the comment in GET.
+const MANIFEST_ROUTES: Partial<Record<string, string>> = {
+	hls: 'stream-hls',
+	dash: 'stream-dash'
+};
+
 export const GET: RequestHandler = async ({ params, url, request }) => {
 	const { appId, sessionId } = params;
 	// The quality cap matters here too: always resolving the true "best"
@@ -166,7 +172,9 @@ export const GET: RequestHandler = async ({ params, url, request }) => {
 	const { videoUrl, audioUrl, vcodec } = resolved;
 	// Played through src/routes/api/stream-hls only. Redirecting would hand the
 	// browser the raw playlist, and ffmpeg would fetch its segments itself.
-	if (resolved.videoContainer === 'hls') error(404, 'HLS sessions play through stream-hls');
+	const manifestRoute = MANIFEST_ROUTES[resolved.videoContainer];
+	if (manifestRoute)
+		error(404, `${resolved.videoContainer} sessions play through ${manifestRoute}`);
 
 	const seekSeconds = parseSeekSeconds(url);
 
