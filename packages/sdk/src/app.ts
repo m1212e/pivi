@@ -11,6 +11,7 @@ import {
 	localeNotification,
 	openChatNotification,
 	openOnPhoneNotification,
+	playbackProgressNotification,
 	PROTOCOL_VERSION,
 	publishDashboardNotification,
 	publishScreenNotification,
@@ -31,7 +32,8 @@ import {
 	type resolveSkipSegmentsResultSchema,
 	type resolveStreamParamsSchema,
 	type ResolvedStream,
-	type LocaleParams
+	type LocaleParams,
+	type PlaybackProgress
 } from './protocol';
 import type { Locale } from './locale';
 import { createStdioConnection } from './stdioConnection';
@@ -94,6 +96,13 @@ export interface AppHandlers {
 	resolveNext?(
 		params: z.infer<typeof resolveNextParamsSchema>
 	): Awaitable<z.infer<typeof resolveNextResultSchema>>;
+	/**
+	 * Where the player is in a session, every 15 seconds or so while it plays and
+	 * once when it pauses, stops or ends (feature `playback`). Sync it to the
+	 * service, or keep it in the app's own storage, and
+	 * return it as `startPosition` from resolveStream next time.
+	 */
+	onPlaybackProgress?(progress: PlaybackProgress): Awaitable<void>;
 	/** Live details such as the viewer count (feature `playback`). */
 	resolveLiveStatus?(
 		params: z.infer<typeof resolveLiveStatusParamsSchema>
@@ -170,6 +179,14 @@ export function defineApp(handlers: AppHandlers | ((app: AppContext) => AppHandl
 	if (h.resolveNext) connection.onRequest(resolveNextRequest, h.resolveNext);
 	if (h.resolveLiveStatus) connection.onRequest(resolveLiveStatusRequest, h.resolveLiveStatus);
 
+	if (h.onPlaybackProgress) {
+		const report = h.onPlaybackProgress;
+		connection.onNotification(playbackProgressNotification, (progress) =>
+			Promise.resolve()
+				.then(() => report(progress))
+				.catch((err) => app.log('warn', `onPlaybackProgress failed: ${String(err)}`))
+		);
+	}
 	if (h.onOpenChat) {
 		const open = h.onOpenChat;
 		connection.onNotification(openChatNotification, ({ sessionId }) => open(sessionId, app));

@@ -123,6 +123,7 @@ export type AppPlaybackInfo = {
 	duration: Float;
 	live: Boolean;
 	qualities: Int[];
+	startPosition: Float | null;
 	subtitleTracks: () => AppSubtitleTrack[];
 	title: String;
 	vcodec: String;
@@ -412,6 +413,14 @@ export type Mutation = {
 	rebootDevice: Boolean;
 	register: (p: { pin: String; username: String }) => Boolean;
 	rejectAppUpdate: (p: { appId: String }) => Boolean;
+	reportPlaybackProgress: (p: {
+		appId: String;
+		context?: String | null | undefined;
+		duration: Float;
+		position: Float;
+		sessionId: String;
+		state: String;
+	}) => Boolean;
 	scanWifiNetworks: Boolean;
 	setAppAutoUpdate: (p: { appId: String; autoUpdate: Boolean }) => Boolean;
 	setAppEnabled: (p: { appId: String; enabled: Boolean }) => Boolean;

@@ -34,6 +34,14 @@ export function dropStreamCache(appId: string): void {
 }
 
 /**
+ * Called when the player stops or finishes a session, so opening it again asks
+ * the app afresh and gets the `startPosition` it now has, not the cached one.
+ */
+export function dropSessionStreams(appId: string, sessionId: string): void {
+	cache.deletePrefix(`${appId}:${sessionId}:`);
+}
+
+/**
  * The one way the stream routes and the playback query get a session's stream,
  * so the url checks always apply. Resolving is the app's own work and usually
  * too slow to repeat on every seek.

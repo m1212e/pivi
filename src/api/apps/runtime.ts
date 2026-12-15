@@ -64,12 +64,14 @@ import {
 	resolveSkipSegmentsRequest,
 	resolveSkipSegmentsResultSchema,
 	pingRequest,
+	playbackProgressNotification,
 	resolveStreamRequest,
 	shutdownNotification,
 	SUPPORTED_PROTOCOLS,
 	uiEventNotification,
 	type ChatBatch,
 	type ChatMessage,
+	type PlaybackProgress,
 	type ResolvedStream,
 	type SkipSegment,
 	type VideoCodec
@@ -100,6 +102,8 @@ export type AppInstance = {
 	resolveStream(sessionId: string, choice?: StreamChoice): Promise<ResolvedStream>;
 	resolveSkipSegments(sessionId: string): Promise<SkipSegment[]>;
 	resolveNext(sessionId: string, context: string): Promise<string | undefined>;
+	// Where the player is, for the app to sync. Fire and forget.
+	reportProgress(progress: PlaybackProgress): void;
 	// Undefined fields when the app has nothing to say (or fails to answer).
 	resolveLiveStatus(sessionId: string): Promise<{ viewers?: number }>;
 	// Starts showing a session's chat, returns the function that stops it.
@@ -633,6 +637,11 @@ export async function loadApp(options: LoadAppOptions): Promise<AppInstance> {
 				// never answers at all was killed by request() by now.
 				return undefined;
 			}
+		},
+
+		reportProgress(progress) {
+			if (disposing || !supports(playbackProgressNotification)) return;
+			connection.sendNotification(playbackProgressNotification, progress);
 		},
 
 		async resolveLiveStatus(sessionId) {

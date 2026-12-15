@@ -661,6 +661,11 @@ export const schema = {
 						args: []
 					},
 					{
+						name: 'startPosition',
+						type: { kind: 'SCALAR', name: 'Float', ofType: null, __proto__: null },
+						args: []
+					},
+					{
 						name: 'subtitleTracks',
 						type: {
 							kind: 'NON_NULL',
@@ -2626,6 +2631,54 @@ export const schema = {
 						args: [
 							{
 								name: 'appId',
+								type: {
+									kind: 'NON_NULL',
+									ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+								}
+							}
+						]
+					},
+					{
+						name: 'reportPlaybackProgress',
+						type: {
+							kind: 'NON_NULL',
+							ofType: { name: 'Boolean', kind: 'SCALAR', ofType: null, __proto__: null }
+						},
+						args: [
+							{
+								name: 'appId',
+								type: {
+									kind: 'NON_NULL',
+									ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+								}
+							},
+							{
+								name: 'context',
+								type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null }
+							},
+							{
+								name: 'duration',
+								type: {
+									kind: 'NON_NULL',
+									ofType: { name: 'Float', kind: 'SCALAR', ofType: null, __proto__: null }
+								}
+							},
+							{
+								name: 'position',
+								type: {
+									kind: 'NON_NULL',
+									ofType: { name: 'Float', kind: 'SCALAR', ofType: null, __proto__: null }
+								}
+							},
+							{
+								name: 'sessionId',
+								type: {
+									kind: 'NON_NULL',
+									ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+								}
+							},
+							{
+								name: 'state',
 								type: {
 									kind: 'NON_NULL',
 									ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }

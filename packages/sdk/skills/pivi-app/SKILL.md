@@ -42,13 +42,13 @@ Start a project with `pivi-app init` (`npx @pivi/cli init my-app`): it scaffolds
 
 ## Features: declare what you implement
 
-| Feature        | Declare it when the app                                            | Handlers and calls                                             |
-| -------------- | ------------------------------------------------------------------ | -------------------------------------------------------------- |
-| `dashboard`    | puts cards on the home screen (continue watching, recommendations) | `app.publishDashboard`, `onRefreshDashboard`                   |
-| `screen`       | has its own pages (browse, search, settings, sign-in)              | `app.publishScreen`, `onUiEvent`, `app.openOnPhone`            |
-| `playback`     | plays video                                                        | `resolveStream`, optionally `resolveNext`, `resolveLiveStatus` |
-| `skipSegments` | knows skippable stretches (sponsors, intros)                       | `resolveSkipSegments`                                          |
-| `chat`         | shows live chat next to a stream                                   | `onOpenChat`, `onCloseChat`, `app.sendChat`                    |
+| Feature        | Declare it when the app                                            | Handlers and calls                                                                   |
+| -------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| `dashboard`    | puts cards on the home screen (continue watching, recommendations) | `app.publishDashboard`, `onRefreshDashboard`                                         |
+| `screen`       | has its own pages (browse, search, settings, sign-in)              | `app.publishScreen`, `onUiEvent`, `app.openOnPhone`                                  |
+| `playback`     | plays video                                                        | `resolveStream`, optionally `resolveNext`, `resolveLiveStatus`, `onPlaybackProgress` |
+| `skipSegments` | knows skippable stretches (sponsors, intros)                       | `resolveSkipSegments`                                                                |
+| `chat`         | shows live chat next to a stream                                   | `onOpenChat`, `onCloseChat`, `app.sendChat`                                          |
 
 The host only sends what the manifest declares and drops what an undeclared feature sends. A
 handler without its feature is dead code, and a feature without its handler is a broken app.
@@ -162,6 +162,16 @@ Set `duration: 0` and `live: true` for a live stream, `chat: true` when `chat` i
 for it, and `subtitleTracks` (WebVTT) when you have captions. `controls` switches individual
 player controls off. `resolveNext` answers what plays after this one, using the `context` the
 card's action carried.
+
+**Resume and watch progress.** The host keeps no watch history, that is the app's job.
+`onPlaybackProgress` gets `{ sessionId, context, position, duration, state }` about every 15
+seconds while a video plays (`state: 'playing'`) and once when it is `paused`, `stopped` (the user
+left early) or `ended`; never for live streams. Write it back to the service when it has a
+progress API (Plex timeline, Jellyfin/Emby `Sessions/Playing`, a broadcaster's watch history),
+otherwise keep it in the app's `storage` volume. Update your in-memory state before any network
+call: after `stopped` the host drops its cached stream, so reopening the session calls
+`resolveStream` again right away. Answer it with `startPosition` (seconds) to resume there, and
+leave it out for something barely started or watched to the end so it starts over.
 
 ## Dashboard and screens
 

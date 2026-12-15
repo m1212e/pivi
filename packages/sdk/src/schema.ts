@@ -21,6 +21,8 @@ import {
 	openOnPhoneParamsSchema,
 	publishDashboardNotification,
 	pingRequest,
+	playbackProgressNotification,
+	playbackProgressParamsSchema,
 	publishScreenNotification,
 	PROTOCOL_VERSION,
 	readyNotification,
@@ -159,6 +161,15 @@ const METHODS: MethodSpec[] = [
 			'The session to play after this one ended, from the context its action carried. Optional, answer with no sessionId when there is none.',
 		params: resolveNextParamsSchema,
 		result: resolveNextResultSchema
+	},
+	{
+		method: playbackProgressNotification.method,
+		from: 'host',
+		kind: 'notification',
+		feature: 'playback',
+		description:
+			'Where the player is in a session: `playing` about every 15 seconds while it plays, then `paused`, `stopped` (left before the end) or `ended` once. Sync it to the service, or keep it in storage, and answer the next resolveStream with `startPosition`. Never sent for live streams.',
+		params: playbackProgressParamsSchema
 	},
 	{
 		method: resolveLiveStatusRequest.method,

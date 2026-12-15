@@ -5,6 +5,8 @@ import {
 	localeNotification,
 	openChatNotification,
 	pingRequest,
+	playbackProgressNotification,
+	playbackProgressParamsSchema,
 	refreshDashboardNotification,
 	resolveLiveStatusRequest,
 	resolveNextRequest,
@@ -26,6 +28,8 @@ const HELP = `Commands:
   next <sessionId> [context]  resolveNext
   skip <sessionId>            resolveSkipSegments
   live <sessionId>            resolveLiveStatus
+  progress <sessionId> <pos> <duration> [state] [context]
+                              host/playbackProgress (state: playing|paused|stopped|ended)
   chat open|close <sessionId> start or stop a session's chat
   chatlog                     chat messages received
   refresh                     host/refreshDashboard
@@ -162,6 +166,22 @@ async function call(harness: Harness, { arg, tail }: Args) {
 	return reply.error ? `error: ${reply.error.message}` : json(reply.result);
 }
 
+async function progress(harness: Harness, { arg }: Args) {
+	const parsed = playbackProgressParamsSchema.safeParse({
+		sessionId: arg(0),
+		position: Number(arg(1)),
+		duration: Number(arg(2)),
+		state: arg(3) ?? 'stopped',
+		...(arg(4) ? { context: arg(4) } : {})
+	});
+	if (!parsed.success) {
+		return 'Usage: progress <sessionId> <position> <duration> [playing|paused|stopped|ended] [context]';
+	}
+	harness.notify(playbackProgressNotification, parsed.data);
+	await harness.settle(800);
+	return 'sent';
+}
+
 async function send(harness: Harness, { arg, tail }: Args) {
 	const method = arg(0);
 	if (!method) return 'Usage: send <method> [json]';
@@ -221,6 +241,7 @@ const COMMANDS: Record<string, Command> = {
 	live: sessionRequest(resolveLiveStatusRequest, 'live <sessionId>', (sessionId) => ({
 		sessionId
 	})),
+	progress,
 	chat,
 	chatlog: (h) => (h.chat.length ? json(h.chat.slice(-5)) : 'No chat messages yet.'),
 	refresh,

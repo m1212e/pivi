@@ -26,6 +26,7 @@ Every message is validated on arrival, so respect the size caps in `src/limits.t
 | `app/resolveStream` | host → app | request | `playback` |
 | `app/resolveSkipSegments` | host → app | request | `skipSegments` |
 | `app/resolveNext` | host → app | request | `playback` |
+| `host/playbackProgress` | host → app | notification | `playback` |
 | `app/resolveLiveStatus` | host → app | request | `playback` |
 | `host/openChat` | host → app | notification | `chat` |
 | `host/closeChat` | host → app | notification | `chat` |
@@ -353,6 +354,7 @@ type Result = {
     licenseHeaders?: {};
     licenseJsonField?: string;
   };
+  startPosition?: number;
 }
 ```
 
@@ -398,6 +400,22 @@ Result:
 ```ts
 type Result = {
   sessionId?: string;
+}
+```
+
+### `host/playbackProgress`
+
+From host, notification, feature `playback`. Where the player is in a session: `playing` about every 15 seconds while it plays, then `paused`, `stopped` (left before the end) or `ended` once. Sync it to the service, or keep it in storage, and answer the next resolveStream with `startPosition`. Never sent for live streams.
+
+Params:
+
+```ts
+type Params = {
+  sessionId: string;
+  context?: string;
+  position: number;
+  duration: number;
+  state: "playing" | "paused" | "stopped" | "ended";
 }
 ```
 

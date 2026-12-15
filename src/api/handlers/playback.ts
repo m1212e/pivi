@@ -4,12 +4,13 @@
 // the routes under routes/api/stream* proxy them.
 import { schemaBuilder } from '../rumble';
 import { getApp, holdApp } from '../apps/manager';
-import { resolveStreamCached } from '../apps/streamCache';
+import { dropSessionStreams, resolveStreamCached } from '../apps/streamCache';
 import { knownCodecs } from '../apps/trackResolution';
 import { resolveSkipSegmentsCached } from '../apps/skipSegmentsCache';
 import { chatEventKey, chatPubSub } from '../apps/events';
 import { releaseWhenDone } from '../apps/usage';
-import type { ChatBatch, ChatMessage } from '@pivi/sdk/protocol';
+import { playbackProgressParamsSchema, type ChatBatch, type ChatMessage } from '@pivi/sdk/protocol';
+import { GraphQLError } from 'graphql';
 import { markAppUsed } from '../apps/appUsage';
 
 // Lets the player offer a subtitle menu. Without `url`, the player fetches a
@@ -32,11 +33,21 @@ function toGraphqlSubtitleTracks(
 
 type ResolvedStream = Awaited<ReturnType<typeof resolveStreamCached>>;
 
+// Where the app wants playback to start. Not for live streams, and not at the
+// very end, where the player would only show the last frame and end again.
+function startPositionOf(stream: ResolvedStream): number | null {
+	const position = stream.startPosition;
+	if (stream.live || !position || position <= 0) return null;
+	if (stream.duration > 0 && position >= stream.duration - 5) return null;
+	return position;
+}
+
 function toGraphqlPlaybackInfo(stream: ResolvedStream, chatFeature: boolean) {
 	const { title, duration, audioUrl, vcodec, acodec, videoContainer, audioContainer } = stream;
 	return {
 		title,
 		duration,
+		startPosition: startPositionOf(stream),
 		live: stream.live ?? false,
 		// Only when the app can deliver it, whatever the stream claims.
 		chat: chatFeature && (stream.chat ?? false),
@@ -78,6 +89,7 @@ const AppNextSessionRef = schemaBuilder
 type AppPlaybackInfo = {
 	title: string;
 	duration: number;
+	startPosition: number | null;
 	live: boolean;
 	chat: boolean;
 	direct: boolean;
@@ -99,6 +111,8 @@ const AppPlaybackInfoRef = schemaBuilder.objectRef<AppPlaybackInfo>('AppPlayback
 	fields: (t) => ({
 		title: t.exposeString('title'),
 		duration: t.exposeFloat('duration'),
+		// Seconds to start at, for resuming. Null starts at 0.
+		startPosition: t.exposeFloat('startPosition', { nullable: true }),
 		// Still broadcasting: the player starts at the live edge and has no end to show.
 		live: t.exposeBoolean('live'),
 		// The player offers a chat toggle, see the appChat subscription.
@@ -187,6 +201,56 @@ schemaBuilder.queryFields((t) => ({
 		resolve: async (_root, args) => {
 			const app = await getApp(args.appId);
 			return resolveSkipSegmentsCached(args.appId, args.sessionId, app);
+		}
+	})
+}));
+
+// The player's position, passed on to the app as host/playbackProgress so it
+// can sync watch progress. The host keeps none of it.
+const MIN_PLAYING_REPORT_MS = 5_000;
+const lastPlayingReport = new Map<string, number>();
+function tooSoon(key: string, now: number): boolean {
+	if (now - (lastPlayingReport.get(key) ?? 0) < MIN_PLAYING_REPORT_MS) return true;
+	lastPlayingReport.set(key, now);
+	// Only the sessions of the last minute matter for throttling.
+	for (const [other, at] of lastPlayingReport)
+		if (now - at > 60_000) lastPlayingReport.delete(other);
+	return false;
+}
+
+schemaBuilder.mutationFields((t) => ({
+	reportPlaybackProgress: t.field({
+		type: 'Boolean',
+		args: {
+			appId: t.arg.string({ required: true }),
+			sessionId: t.arg.string({ required: true }),
+			context: t.arg.string({ required: false }),
+			position: t.arg.float({ required: true }),
+			duration: t.arg.float({ required: true }),
+			state: t.arg.string({ required: true })
+		},
+		resolve: async (_root, args) => {
+			const parsed = playbackProgressParamsSchema.safeParse({
+				sessionId: args.sessionId,
+				context: args.context ?? undefined,
+				position: args.position,
+				duration: args.duration,
+				state: args.state
+			});
+			if (!parsed.success) throw new GraphQLError('Invalid playback progress');
+			const progress = parsed.data;
+			if (
+				progress.state === 'playing' &&
+				tooSoon(`${args.appId}:${progress.sessionId}`, Date.now())
+			) {
+				return false;
+			}
+			const app = await getApp(args.appId);
+			app.reportProgress(progress);
+			if (progress.state === 'stopped' || progress.state === 'ended') {
+				dropSessionStreams(args.appId, progress.sessionId);
+			}
+			return true;
 		}
 	})
 }));

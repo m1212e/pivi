@@ -190,7 +190,13 @@ export const resolvedStreamSchema = z.object({
 	// chatMessagesNotification). The player then offers a chat toggle.
 	chat: z.boolean().optional(),
 	// Only with `videoContainer: 'dash'`, see drmSchema.
-	drm: drmSchema.optional()
+	drm: drmSchema.optional(),
+	// Where to start, in seconds, for resuming what the user watched before.
+	// The host keeps no watch history: it comes from the service, or from the
+	// app's own storage when the service keeps none (see playbackProgress).
+	// Absent starts at 0. Ignored for live streams and when it lies within the
+	// last seconds of `duration`, so leave it out for something watched to the end.
+	startPosition: z.number().nonnegative().optional()
 });
 export type ResolvedStream = z.infer<typeof resolvedStreamSchema>;
 
@@ -371,6 +377,26 @@ export const openChatNotification = new NotificationType<z.infer<typeof chatPara
 /** Nobody shows this session's chat anymore: disconnect. */
 export const closeChatNotification = new NotificationType<z.infer<typeof chatParamsSchema>>(
 	'host/closeChat'
+);
+
+// Where the player is in a session, so an app can sync watch progress back to
+// its service (or keep it itself) and resume from it via `startPosition`.
+// `playing` arrives every 15 seconds or so while the video plays, the others
+// once when it happens: `paused`, `stopped` (the user left the player before
+// the end) and `ended` (it played to the end). Never sent for live streams.
+// `context` is the session action's context, as in resolveNext.
+export const playbackProgressParamsSchema = z.object({
+	sessionId: idSchema,
+	context: idSchema.optional(),
+	position: z.number().nonnegative(),
+	duration: z.number().nonnegative(),
+	state: z.enum(['playing', 'paused', 'stopped', 'ended'])
+});
+/** What the player reports, see playbackProgressNotification. */
+export type PlaybackProgress = z.infer<typeof playbackProgressParamsSchema>;
+/** The player's position in a session, periodically and when playback pauses or ends (feature `playback`). */
+export const playbackProgressNotification = new NotificationType<PlaybackProgress>(
+	'host/playbackProgress'
 );
 
 /** Gives the app a chance to exit cleanly before the host kills it. */

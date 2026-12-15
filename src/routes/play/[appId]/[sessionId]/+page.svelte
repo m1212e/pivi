@@ -88,6 +88,7 @@
 		},
 		title: true,
 		duration: true,
+		startPosition: true,
 		live: true,
 		chat: true,
 		qualities: true,
@@ -103,6 +104,8 @@
 	const duration = info?.duration ?? 0;
 	const title = info?.title ?? '';
 	const live = info?.live ?? false;
+	// Where the app wants to resume from, see @pivi/sdk/protocol's startPosition.
+	const startPosition = info?.startPosition ?? 0;
 	const chatAvailable = info?.chat ?? false;
 	// Empty for an app without a quality choice, then nothing is capped or offered.
 	// What the app allows, a control it doesn't mention stays on.
@@ -180,8 +183,8 @@
 		getFocusTarget: () => playPauseButton ?? playerRoot
 	});
 
-	// Start on the best tier confirmed for MSE, else the start tier. Always from 0,
-	// there's no saved play state.
+	// Start on the best tier confirmed for MSE, else the start tier, at the
+	// position the app resumes from.
 	let readyForInitialAttach = $state(false);
 	catalog.resolveAll().then(() => {
 		quality = catalog.bestInitial();
@@ -192,7 +195,7 @@
 	function attachInitialPlayback() {
 		attached = true;
 		const meta = catalog.metaFor(quality);
-		if (meta) engine.setupPlayback(meta, 0);
+		if (meta) engine.setupPlayback(meta, startPosition);
 	}
 	$effect(() => {
 		if (canAttach && !attached) attachInitialPlayback();
@@ -368,8 +371,48 @@
 		}
 	}
 
+	// The app learns where the user is so it can sync watch progress (or keep
+	// it itself) and resume there next time. Not for live streams, which have
+	// no position worth keeping.
+	const PROGRESS_INTERVAL_MS = 15_000;
+	let ended = false;
+	function reportProgress(state: 'playing' | 'paused' | 'stopped' | 'ended') {
+		if (live || duration <= 0 || engine.failed) return;
+		client.mutate
+			.reportPlaybackProgress({
+				__args: {
+					appId,
+					sessionId,
+					context,
+					position: Math.max(0, Math.min(engine.position, duration)),
+					duration,
+					state
+				}
+			})
+			.catch(() => {
+				// Progress is best effort, a lost report only costs a few seconds of resume.
+			});
+	}
+	$effect(() => {
+		if (!engine.playing) return;
+		const timer = setInterval(() => reportProgress('playing'), PROGRESS_INTERVAL_MS);
+		return () => clearInterval(timer);
+	});
+	// A pause is worth reporting at once, the user may turn the TV off next.
+	let wasPlaying = false;
+	$effect(() => {
+		const playing = engine.playing;
+		if (wasPlaying && !playing && !ended) reportProgress('paused');
+		wasPlaying = playing;
+	});
+	onDestroy(() => {
+		if (!ended && engine.position > 0) reportProgress('stopped');
+	});
+
 	// Plays the next entry or leaves. Replacing the entry keeps one back press enough.
 	async function onVideoEnded() {
+		ended = true;
+		reportProgress('ended');
 		if (!context) return goBack();
 		const nextId = await nextSessionId(context);
 		if (nextId) {
