@@ -12,7 +12,7 @@
 import { loadShaka } from './shaka';
 
 /** What the engine plays here, see `videoContainer` in @pivi/sdk/protocol. */
-export type ManifestSource = {
+type ManifestSource = {
 	kind: 'hls' | 'dash';
 	url: string;
 	// The stream-license relay, for a DASH stream that may be encrypted.

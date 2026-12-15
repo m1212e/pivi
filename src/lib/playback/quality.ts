@@ -28,7 +28,7 @@ export function screenStartHeight(): number {
 /** Containers the stream resolver reports, needed to build the MSE MIME types. */
 export type Container = 'mp4' | 'webm';
 /** The video side can also be an HLS playlist or DASH manifest, which carry their own audio. */
-export type VideoContainer = Container | 'hls' | 'dash';
+type VideoContainer = Container | 'hls' | 'dash';
 /** How a tier plays, shown as an icon in the quality picker and on the phone. */
 export type QualityMode = 'direct' | 'mse' | 'ffmpeg' | 'hls';
 
